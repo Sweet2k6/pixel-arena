@@ -8,16 +8,17 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Pixel Arena" />
+  <meta name="apple-mobile-web-app-title" content="Sĩ Số 33" />
   <link rel="manifest" href="manifest.webmanifest" />
-  <title>Lớp Học Cuối Cùng — Pixel Arena</title>
+  <title>Sĩ Số 33</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 fill=%22%2314101a%22/%3E%3Ctext x=%228%22 y=%2212%22 font-size=%2210%22 font-family=%22Georgia,serif%22 font-weight=%22bold%22 text-anchor=%22middle%22 fill=%22%23c8202c%22%3E33%3C/text%3E%3C/svg%3E">
   <!-- ============================================================================
        PHIÊN BẢN GAME — MỖI LẦN CẬP NHẬT CODE / CSS HÃY TĂNG SỐ NÀY (vd 5.1.2 -> 5.1.3).
        Mọi file .js và style.css được tải kèm "?v=<số phiên bản>" nên trình duyệt (và GitHub Pages)
        buộc phải tải bản mới, không dùng lại bản cũ trong bộ nhớ đệm.
        ============================================================================ -->
   <script>
-    window.GAME_VERSION = "7.1.0";
+    window.GAME_VERSION = "9.0.2";
     // Chạy trên máy nhà (Chay_Game.bat / localhost): luôn tải code mới nhất + tự tải lại khi có bản cập nhật
     window.DEV_LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
     if (window.DEV_LOCAL) window.GAME_VERSION += "-dev" + Date.now();
@@ -35,29 +36,45 @@
          >>> ĐỔI TÊN GAME: sửa chữ trong thẻ h1 bên dưới.
          ============================================================================ -->
     <section id="title-screen" class="screen title-screen hidden" aria-label="Màn hình chính">
-      <button id="ts-mute" class="btn-icon ts-mute" type="button" aria-label="Bật/Tắt âm thanh">🔊</button>
-      <div class="ts-logo">
-        <small>PIXEL ARENA</small>
-        <h1>LỚP HỌC CUỐI CÙNG</h1>
-        <p>kinh dị · sinh tồn · cốt truyện</p>
-      </div>
-      <nav id="ts-menu" class="ts-menu" aria-label="Chọn chế độ">
-        <button class="ts-item on" type="button" data-go="story"><b>CỐT TRUYỆN</b><small id="ts-story-sub">Chương 1</small></button>
-        <button class="ts-item" type="button" data-go="fun"><b>GIẢI TRÍ</b><small>Sinh Tồn theo đợt · Nhảy Dù Rút Quân</small></button>
-        <button class="ts-item" type="button" data-go="rules"><b>HƯỚNG DẪN</b><small>Luật chơi &amp; điều khiển</small></button>
+      <canvas id="ts-logo" class="ts-logo" width="200" height="54" aria-label="Sĩ Số 33"></canvas>
+      <nav id="ts-menu" class="ts-menu" aria-label="Menu">
+        <button class="ts-item" type="button" data-go="continue">Tiếp tục</button>
+        <button class="ts-item" type="button" data-go="new">Trò chơi mới</button>
+        <button class="ts-item" type="button" data-go="chapters">Chọn chương</button>
+        <button class="ts-item" type="button" data-go="fun">Giải trí</button>
+        <button class="ts-item" type="button" data-go="rules">Hướng dẫn</button>
       </nav>
-      <p class="ts-foot"><kbd>↑</kbd><kbd>↓</kbd> chọn · <kbd>Enter</kbd> vào · bản <span id="ts-ver"></span></p>
+      <p id="ts-save" class="ts-save"></p>
+      <div class="ts-opts">
+        <button id="ts-text" class="ts-opt" type="button">Cỡ chữ: Lớn</button>
+        <button id="ts-speed" class="ts-opt" type="button">Chữ hiện: Vừa</button>
+        <button id="ts-mute" class="ts-mute" type="button">Âm thanh: bật</button>
+      </div>
+      <p class="ts-foot">v<span id="ts-ver"></span></p>
     </section>
 
-    <!-- CỐT TRUYỆN: danh sách chương (story/chapters.js) -->
-    <section id="story-screen" class="screen story-screen hidden" aria-label="Cốt truyện">
-      <header class="ss-head">
-        <button id="ss-back" class="btn-secondary" type="button">← MENU<small>Esc</small></button>
-        <h2>CỐT TRUYỆN</h2>
-        <span class="ss-note">Tiến trình lưu ở cuốn nhật ký trong game</span>
-      </header>
-      <ol id="chapter-list" class="chapter-list"></ol>
-      <p class="ss-hint"><kbd>↑</kbd><kbd>↓</kbd> chọn chương · <kbd>Enter</kbd> chơi / chơi tiếp · <kbd>N</kbd> chơi lại từ đầu</p>
+    <!-- TẠO NHÂN VẬT: chọn nam / nữ + nhập tên (trò chơi mới) -->
+    <section id="create-screen" class="screen create-screen hidden" aria-label="Tạo nhân vật">
+      <div class="cs-card">
+        <h2>Bạn là ai?</h2>
+        <div id="cs-gender" class="cs-gender">
+          <button type="button" data-g="m"><canvas width="48" height="50"></canvas><span>Nam</span></button>
+          <button type="button" data-g="f"><canvas width="48" height="50"></canvas><span>Nữ</span></button>
+        </div>
+        <label class="cs-name">Tên<input id="cs-name" type="text" maxlength="14" autocomplete="off" spellcheck="false" enterkeyhint="done" placeholder="Nhập tên của bạn"></label>
+        <p id="cs-warn" class="cs-warn hidden">Trò chơi đang lưu sẽ bị xóa.</p>
+        <nav class="cs-btns"><button type="button" id="cs-back">Quay lại</button><button type="button" id="cs-ok">Bắt đầu</button></nav>
+      </div>
+    </section>
+
+    <!-- CHỌN CHƯƠNG (story/chapters.js) -->
+    <section id="story-screen" class="screen story-screen hidden" aria-label="Chọn chương">
+      <div class="ss-card">
+        <h2>Chọn chương</h2>
+        <ol id="chapter-list" class="chapter-list"></ol>
+        <p id="ss-confirm" class="ss-confirm hidden"></p>
+        <nav class="ss-btns"><button id="ss-back" type="button">Quay lại</button></nav>
+      </div>
     </section>
 
     <!-- ============================================================================
@@ -77,7 +94,7 @@
       </div>
       <header class="lobby-bar">
         <!-- Tên game: vẽ bằng font pixel trong main.js (MenuUI.buildTitle). Đổi chữ ở đó. -->
-        <canvas id="title-canvas" class="title-canvas" aria-label="Pixel Arena"></canvas>
+        <canvas id="title-canvas" class="title-canvas" aria-label="Sĩ Số 33"></canvas>
         <div class="gem-count" title="Ngọc — nhận sau mỗi trận, dùng ở Bàn Nâng Cấp & Kho Vũ Khí"><i class="ico-gem"></i><b id="gem-count">0</b><small>NGỌC</small></div>
         <button id="rules-btn" class="btn-rules" type="button" aria-label="Luật chơi">?<small>LUẬT CHƠI</small></button>
         <button id="mute-btn" class="btn-icon" type="button" aria-label="Bật/Tắt âm thanh">🔊</button>
@@ -345,13 +362,15 @@
         </header>
         <div class="rules-body">
           <section>
-            <h3>📖 Cốt Truyện (kinh dị theo chương)</h3>
-            <p>Khám phá ngôi trường chìm trong bóng tối bằng <b>đèn pin</b> (soi theo hướng chuột). Đi qua các phòng bằng <b>cửa</b> (<kbd>E</kbd>), tìm <b>chìa khóa</b>, đọc <b>tài liệu</b>, nói chuyện với bạn bè. Zombie đứng im trong bóng tối — <b>đôi mắt đỏ</b> là dấu hiệu duy nhất; lại gần hoặc nổ súng là chúng lao tới.</p>
-            <p><b>Đạn rất hiếm</b>: nhặt hộp đạn rải rác, dùng cận chiến khi cần. <kbd>Tab</kbd>/<kbd>I</kbd>: túi đồ · <kbd>F</kbd>: dùng băng gạc nhanh · <kbd>E</kbd>/<kbd>Enter</kbd>/<kbd>Space</kbd>: xem tiếp hội thoại.</p>
-            <p><b>Lưu game</b> ở cuốn <b>nhật ký</b> phát sáng. Chết thì chơi lại từ lần lưu cuối.</p>
+            <h3>Cốt truyện</h3>
+            <p>Bạn tỉnh dậy trong nhà kho của trường giữa một đêm mưa. Đi qua từng phòng, đọc giấy tờ, nói chuyện với bạn bè và tìm cách sống tới sáng. Có 8 chương và 3 cái kết, tùy những gì bạn chọn và những người bạn tin.</p>
+            <p><b>Đi lại</b>: WASD · <b>Soi đèn / ngắm</b>: chuột · <b>Bắn / đánh</b>: chuột trái (mỗi lần bấm một phát) · <b>Xem, nhặt, nói chuyện</b>: <kbd>E</kbd> · <b>Túi đồ</b>: <kbd>Tab</kbd> · <b>Băng bó nhanh</b>: <kbd>F</kbd> · <b>Nạp đạn</b>: <kbd>R</kbd> · <b>Lướt</b>: <kbd>Shift</kbd></p>
+            <p>Đạn rất hiếm. Zombie đứng im trong bóng tối, chỉ thấy đôi mắt đỏ; lại gần hoặc nổ súng là chúng lao tới. Có kẻ không thể bị hạ — chỉ có thể chạy. Lưu ở những cuốn sổ phát sáng.</p>
+            <p>Những manh mối bạn nhặt được nằm trong <b>Sổ ghi chép</b> ở túi đồ. Không phải ai cũng nói thật.</p>
+            <p>Ở góc dưới màn hình chính có <b>Cỡ chữ</b> (Vừa · Lớn · Rất lớn) và <b>Chữ hiện</b> (Chậm · Vừa · Nhanh · Hiện ngay) để đọc hội thoại cho thoải mái.</p>
           </section>
           <section>
-            <h3>🎮 Giải Trí</h3>
+            <h3>Giải trí</h3>
             <p>Chọn nhân vật trong lưới (chuột hoặc phím mũi tên), rồi <b>Chọn Chế Độ</b> / <kbd>Enter</kbd>: <b>Nhảy Dù Rút Quân</b> hoặc <b>Sinh Tồn Theo Đợt</b>. <b>Kho Vũ Khí</b>: dùng <b class="c-gem">Ngọc</b> chế tạo vũ khí phụ · <b>Nâng Cấp</b>: nâng Máu / Giáp / Hồi chiêu / Vũ khí khởi đầu cho từng nhân vật.</p>
             <p>Thanh <b>Máu · Giáp · Năng Lượng</b> hiển thị theo <b>%</b>. <b class="c-gem">Ngọc</b> nhận sau mỗi trận, lưu vĩnh viễn.</p>
           </section>
@@ -365,47 +384,47 @@
             <p><b>Thành công:</b> đồ còn trong túi + mọi thứ nhặt được về Kho, nhận Ngọc. <b class="c-red">Tử trận:</b> mất toàn bộ đồ mang theo trong ván (giữ nhân vật, vũ khí khởi đầu và đồ cất ở nhà).</p>
           </section>
           <section>
-            <h3>🎯 Chế độ Giải Trí — mục tiêu</h3>
+            <h3>Chế độ Giải Trí — mục tiêu</h3>
             <p>Sống sót càng lâu càng tốt và ghi thật nhiều điểm. Hết Máu là thua (trừ khi có thẻ <b>Lông Phượng Hoàng</b>). <b>Giáp</b> đỡ đòn trước Máu và tự hồi nếu không trúng đòn vài giây.</p>
           </section>
           <section>
-            <h3>🌊 Đợt quái, Boss &amp; Báo hiệu</h3>
+            <h3>Đợt quái, Boss &amp; Báo hiệu</h3>
             <p>Mỗi <b>đợt dài 60 giây</b>, hết đợt thì 1 <b>BOSS</b> xuất hiện (luân phiên 4 Boss). Mỗi đợt quái <b>+16% máu, +3% tốc độ</b>. Boss trước chưa gục thì Boss sau chưa tới.</p>
             <p>🎯 <b>0.5 giây trước khi quái hiện ra</b>, 1 <b class="c-red">vòng ngắm đỏ</b> xuất hiện dưới đất đúng chỗ đó (Boss: vòng to, 1 giây) — tránh xa hoặc chờ sẵn để đánh!</p>
             <p><b>Quái Tinh Anh</b> to hơn, viền phát sáng, x3 máu và có <b>tố chất</b>: <span class="c-red">Cuồng Phong</span> (lao nhanh) · <span style="color:#c84aff">Bão Đạn</span> (bắn vòng đạn) · <span style="color:#5fdc5f">Bất Tử</span> (tự hồi máu) · <span style="color:#ff8a2a">Bạo Liệt</span> (chết thì nổ cầu lửa). Hạ được rơi nhiều Vàng, Năng Lượng và Rương Bạc.</p>
           </section>
           <section>
-            <h3>⚡ Năng Lượng &amp; Vàng</h3>
+            <h3>Năng Lượng &amp; Vàng</h3>
             <p>Thanh <b class="c-energy">xanh dương</b> là Năng Lượng: vũ khí khởi đầu và vũ khí cận chiến <b>miễn phí</b>, vũ khí mạnh tốn năng lượng mỗi phát (số ở ô vũ khí). Năng lượng tự hồi chậm; quái và <b>lọ năng lượng</b> rơi <b>ngọc xanh</b> tự bay về khi lại gần.</p>
             <p><b class="c-gold">Vàng</b> rơi từ quái, thùng gỗ, rương — tiêu ở <b>Thương Nhân Bí Ẩn</b> (hiện ra sau khi hạ Boss) và <b>Tượng Thần</b> (sự kiện: dâng vàng nhận bùa 30 giây).</p>
           </section>
           <section>
-            <h3>🗡️ Vũ khí</h3>
+            <h3>Vũ khí</h3>
             <p>5 độ hiếm: <span class="r-common">Thường</span> · <span class="r-rare">Hiếm</span> · <span class="r-epic">Sử Thi</span> · <span class="r-legend">Huyền Thoại</span> · <span class="r-mythic">Thần Thoại</span>. Mang tối đa <b>2 vũ khí</b> (<kbd>Q</kbd> / lăn chuột / <kbd>1</kbd> <kbd>2</kbd>). Vũ khí rơi trên đất: lại gần bấm <kbd>E</kbd> để nhặt (đầy 2 ô thì đổi chỗ khẩu đang cầm).</p>
             <p><b>Cận chiến</b> (găng, kiếm, búa, lưỡi hái): đánh liên tiếp thành <b>combo 3 đòn</b> — đòn 3 quét rộng, hất văng, luôn chí mạng. Mọi nhát chém <b>phản đạn</b> của quái bay ngược lại!</p>
             <p><b>Tích lực</b> (cung, Búa Sấm Sét, Pháo Năng Lượng): <b>giữ chuột</b> để tụ lực (vòng sáng quanh chân), <b>thả ra</b> tung đòn xuyên thấu cực mạnh.</p>
             <p>⚒ <b>GHÉP</b> (<kbd>G</kbd>): 2 khẩu giống nhau cùng ★ → <b>★+1</b> · 2 khẩu ★3 có tiến hóa → vũ khí <span class="r-mythic">Thần Thoại</span> · vài công thức đặc biệt (xem ở Kho Vũ Khí).</p>
           </section>
           <section>
-            <h3>⭐ Lên cấp &amp; Thẻ nâng cấp</h3>
+            <h3>Lên cấp &amp; Thẻ nâng cấp</h3>
             <p>Nhặt ngọc EXP để lên cấp, chọn 1 trong 3 thẻ. <b>Mỗi thẻ có giới hạn cấp</b> và chỉ số cộng dồn tuyến tính có trần — không thể "hack game" bằng cách chọn 1 thẻ mãi. Mỗi trận được <b>đổi bộ thẻ 3 lần</b> (<kbd>R</kbd>).</p>
             <p><b>Chí mạng</b>: x2 sát thương, số <b class="c-gold">to vàng/đỏ có dấu !</b> và khựng hình trong tích tắc. Số sát thương thường màu trắng.</p>
           </section>
           <section>
-            <h3>🔥 Combo điểm</h3>
+            <h3>Combo điểm</h3>
             <p>Hạ quái liên tiếp trong 2.6 giây để tăng combo: điểm nhân tới <b>x2</b>. Mốc thưởng: x25 hút ngọc · x50 +1 Giáp · x100 +1 Máu.</p>
           </section>
           <section>
-            <h3>🗺️ Bản đồ, vật thể &amp; Bẫy</h3>
+            <h3>Bản đồ, vật thể &amp; Bẫy</h3>
             <p><b>Thùng gỗ</b> / <b>lọ năng lượng</b> đập vỡ rơi Vàng, Năng Lượng, Tim · <b>Bụi cây</b> chắn đạn của cả 2 phe (bắn mãi cũng tan) · <b>Thùng thuốc nổ</b> nổ lan (cả bạn) · <b>Đền Thờ</b>: chạm để nhận bùa 20 giây.</p>
             <p>Rừng: vũng axit · Dung nham: hố nham thạch, bẫy lửa · Băng: sàn trơn, tinh thể vỡ bắn mảnh băng · Nghĩa trang: <b>bàn tay ma</b> vồ lên.</p>
           </section>
           <section>
-            <h3>🎚️ Độ khó</h3>
+            <h3>Độ khó</h3>
             <p><b>Dễ</b>: quái yếu, điểm x0.7 · <b>Thường</b>: chuẩn · <b>Ác Mộng</b>: quái trâu hơn 40%, đông hơn, từ đợt 4 đánh đau hơn, điểm x1.6.</p>
           </section>
           <section>
-            <h3>🎮 Điều khiển</h3>
+            <h3>Điều khiển</h3>
             <p class="controls-desktop-only">WASD: chạy · Chuột trái: tấn công (giữ để tích lực) · <kbd>Space</kbd> / chuột phải: kỹ năng · <kbd>Shift</kbd>: lướt · <kbd>E</kbd>: nhặt / mở hòm / giải cứu / gọi trực thăng · <kbd>R</kbd>: nạp đạn · <kbd>Z</kbd><kbd>X</kbd><kbd>C</kbd><kbd>V</kbd>: dùng đồ trong túi · <kbd>G</kbd>: ghép vũ khí · <kbd>Q</kbd>: đổi vũ khí · <kbd>P</kbd>/<kbd>Esc</kbd>: tạm dừng · <kbd>M</kbd>: tắt tiếng · <kbd>L</kbd>: tắt/bật ánh sáng · <kbd>H</kbd>: thông số.</p>
             <p>Điện thoại (xoay ngang): ngón trái kéo để chạy · ngón phải kéo để ngắm &amp; bắn (giữ để tích lực) · nút bên phải: Kỹ năng / Lướt / Đổi súng / <b>E</b> nhặt / <b>GHÉP</b>.</p>
           </section>
@@ -418,7 +437,7 @@
   <div id="rotate" class="rotate-hint" aria-live="polite">
     <div class="rotate-phone"></div>
     <p>Xoay ngang điện thoại để chơi</p>
-    <small>Pixel Arena chơi tốt nhất ở màn hình ngang</small>
+    <small>Sĩ Số 33 chơi tốt nhất ở màn hình ngang</small>
   </div>
 
   <!-- characters.js + main.js là ES module (import thư viện pixelfx) nên phải chạy qua web server
@@ -428,7 +447,7 @@
     (function () {
       var CODE_FILES = [
         "main.js", "fx-config.js", "characters.js", "students.js", "classmates.js", "src/human.js", "src/titleScene.js",
-        "story/chapters.js", "story/chuong1.js", "src/story/storyWorld.js", "src/story/storyRun.js", "src/story/storyUI.js", "src/story/storyAudio.js", "src/actors.js", "src/ambient.js", "src/animation.js", "src/cabin.js", "src/cabinAudio.js", "src/juice.js", "src/ammo.js", "src/attachments.js",
+        "story/chapters.js", "story/rooms.js", "story/chuong1.js", "story/chuong2.js", "story/chuong3.js", "story/chuong4.js", "story/chuong5.js", "story/chuong6.js", "story/chuong7.js", "story/chuong7b.js", "story/chuong8.js", "story/faces.js", "src/story/campaign.js", "src/story/storyWorld.js", "src/story/storyRun.js", "src/story/storyUI.js", "src/story/storyAudio.js", "src/story/allies.js", "src/story/realGun.js", "src/story/premiumFx.js", "src/actors.js", "src/ambient.js", "src/animation.js", "src/cabin.js", "src/cabinAudio.js", "src/juice.js", "src/ammo.js", "src/attachments.js",
         "src/chibi.js", "src/deploy.js", "src/effects.js", "src/enemies.js", "src/extractMap.js", "src/extraction.js",
         "src/fx-atlas.generated.js", "src/fxbake.js", "src/guns.js", "src/hordeAI.js", "src/hud.js",
         "src/loot.js", "src/missions.js", "src/perks.js", "src/pool.js", "src/progress.js", "src/rarity.js",

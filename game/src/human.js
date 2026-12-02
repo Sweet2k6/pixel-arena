@@ -231,6 +231,42 @@ const HAIR = {
     ".................",
     ".................",
   ],
+  // 9.0 — NHÂN VẬT CHÍNH (nam): tóc đen rối kiểu "lãng tử", phồng nhẹ đỉnh đầu, mái dài lệch phủ trán,
+  // vài sợi rủ xuống giữa hai mắt, tóc mai che tai, gáy dài hơn
+  rogue: [
+    ".......h...h.....",
+    ".....hhh.hhh.h...",
+    "...hhhhhhhhhhhh..",
+    "..hhhHHhhhHHhhhh.",
+    ".hhhhhHHhhhhhHhhh",
+    ".hhhhhhhhhhhhhhhh",
+    ".hhhhhdhhhhhhhhhh",
+    ".hhhhh.dhhhhdhhh.",
+    ".hhhhh...hh.hd...",
+    ".hhhh.....d......",
+    ".hhhh............",
+    ".hhhh............",
+    "..hhh............",
+    "..hh.............",
+  ],
+  // 9.0 — NHÂN VẬT CHÍNH (nam): tóc 2 MÁI RẼ GIỮA (curtain), phồng nhẹ, 2 lọn mái rủ sang 2 bên trán,
+  // lọn phía xa ôm lấy gò má, tóc mai che tai, gáy hơi dài
+  curtain: [
+    ".................",
+    ".....hhhhhh......",
+    "...hhhhHHhhhh....",
+    "..hhhHHhhhHHhhh..",
+    ".hhhhhhhhhhhhhhh.",
+    ".hhhhhhhh..hhhhh.",
+    ".hhhhhhh....hhhhh",
+    ".hhhhhd.....dhhhh",
+    ".hhhhh.......hhh.",
+    ".hhhh........hd..",
+    ".hhhh.........d..",
+    ".hhhh............",
+    "..hhh............",
+    "..hh.............",
+  ],
   // tóc dài vừa, rối, mái lởm chởm
   messy: [
     ".................",
@@ -420,6 +456,22 @@ function drawFrame(look, P, W, H, ax, ay) {
     body.rect(hx - 1, shY, 2, 2, cc); body.rect(hx + 2, shY, 2, 2, cc); body.set(hx + 1, shY, skin);
     if (kind === "shirt") for (let y = shY + 2; y < hipY; y += 2) body.set(hx + 1, y, dk(topH, 0.3));
     else { body.set(hx + 1, shY + 1, dk(topH, 0.2)); body.set(hx + 1, shY + 2, lt(topH, 0.3)); body.set(hx + 1, shY + 3, lt(topH, 0.3)); }
+  } else if (kind === "suit") {   // 9.0: VEST ĐEN mở cúc + sơ mi trắng + cà vạt sẫm có sọc (nhân vật chính nam)
+    const sh = C(look.top.shirt ?? "#eceef2"), shLo = dk(sh, 0.16), tie = C(look.top.tie ?? "#2a2836"), tieS = C(look.top.tieStripe ?? lt(tie, 0.3));
+    const lap = lt(topH, 0.16), lapLo = dk(topH, 0.25), cx = hx + 1;
+    for (let r = 0; r <= 6; r++) {   // khoảng sơ mi hình chữ V giữa 2 ve áo
+      const half = r <= 3 ? 2 : r <= 5 ? 1 : 0;
+      body.rect(cx - half, shY + r, half * 2 + 1, 1, r < 1 ? sh : (r & 1 ? sh : shLo));
+      body.set(cx - half - 1, shY + r, lap); body.set(cx + half + 1, shY + r, lapLo);                  // mép ve áo bắt sáng / tối
+    }
+    body.set(cx - 2, shY, sh); body.set(cx + 2, shY, sh); body.set(cx - 2, shY - 1, sh); body.set(cx + 2, shY - 1, lt(sh, 0.1));   // cổ áo sơ mi nhọn
+    for (let y = shY + 1; y <= shY + 6; y++) body.set(cx, y, (y - shY) % 2 ? tie : tieS);                 // cà vạt sọc chéo
+    body.rect(cx - 1, shY, 3, 1, tie); body.set(cx, shY, tieS);                                            // nút cà vạt
+    body.set(cx, shY + 7, dk(tie, 0.1));
+    body.set(cx + 2, hipY - 3, [140, 140, 150]); body.set(cx + 2, hipY - 1, [140, 140, 150]);            // cúc vest
+    body.rect(bx - hwL + 1, shY + 3, 1, Math.max(1, tl - 4), dk(topH, 0.12));                             // nếp vest sau
+    body.rect(bx - hwL, hipY + 1, tw, 1, C(topH)); body.rect(bx - hwL + 1, hipY + 2, tw - 2, 1, dk(topH, 0.1));   // vạt vest phủ qua hông
+    body.set(bx + hwR - 1, shY + 5, lt(topH, 0.1)); body.rect(bx + hwR - 2, shY + 6, 2, 1, lapLo);           // túi ngực
   } else if (kind === "jacket" || kind === "hoodie") {
     for (let y = shY + 1; y < hipY; y++) body.set(hx + 1, y, kind === "jacket" ? lt(topH, 0.16) : dk(topH, 0.1));   // khóa kéo
     if (kind === "hoodie") { body.rect(bx - hwL, shY - 1, 4, 2, T); body.set(hx + 2, shY + 2, [244, 240, 236]); body.set(hx + 2, shY + 3, [244, 240, 236]); body.set(hx, shY + 2, [244, 240, 236]); }
@@ -499,6 +551,7 @@ function drawFrame(look, P, W, H, ax, ay) {
   else if (EY === "pain") { face.set(nX - 1, by + 1, browC); face.set(nX, by, browC); face.set(fX, by, browC); face.set(fX + 1, by + 1, browC); }
   else if (F === "mischief") { brow(nX - 1, 2); brow(fX, 2, -1); }
   else if (F === "cool") { face.set(nX - 1, by + 1, browC); face.set(nX, by + 1, browC); face.set(nX + 1, by, browC); brow(fX, 2, -1); }   // mày gần hạ, mày xa nhướng
+  else if (F === "sharp") { face.set(nX - 1, by, browC); face.set(nX, by + 1, browC); face.set(nX + 1, by + 1, browC); face.set(fX, by + 1, browC); face.set(fX + 1, by, browC); }   // mày rậm, xếch, chau nhẹ về giữa
   else if (F === "dazed") { brow(nX - 1, 2, -1); brow(fX, 2, -1); }
   else { brow(nX - 1, 2); brow(fX, 2); }
   // mắt
@@ -506,6 +559,7 @@ function drawFrame(look, P, W, H, ax, ay) {
     if (F === "dazed") { face.rect(x - 1, eY, 2, 2, white); face.rect(x + lookBack, eY, 1, 2, eyeC); face.set(x + lookBack, eY, [70, 50, 54]); if (look.female) face.set(x + 1, eY - 1, eyeC); }
     else if (F === "calm") { face.set(x, eY, mixc(skin, eyeC, 0.35)); face.set(x, eY + 1, eyeC); face.set(x - 1, eY + 1, mixc(skin, eyeC, 0.3)); }
     else if (F === "cool") { face.rect(x - 1, eY, 2, 1, dk(skin, 0.5)); face.set(x, eY + 1, eyeC); face.set(x - 1, eY + 1, mixc(skin, white, 0.5)); }   // mi sụp, liếc lạnh
+    else if (F === "sharp") { face.rect(x - 1, eY, 2, 1, [26, 18, 22]); face.set(x + 1, eY, dk(skin, 0.45)); face.set(x, eY + 1, [34, 26, 34]); face.set(x - 1, eY + 1, [236, 234, 240]); }   // mắt dài, sắc: mí trên đậm kéo đuôi, tròng tối, lòng trắng một chấm
     else { face.rect(x + lookBack, eY, 1, 2, eyeC); face.set(x + lookBack, eY, [74, 54, 60]); if (F !== "goofy") face.set(x - 1 + lookBack * -1 * 0, eY + 1, mixc(skin, white, 0.55)); if (look.female) face.set(x + 1, eY - 1, eyeC); }
   };
   const shutEye = (x) => face.rect(x - 1, eY + 1, 2, 1, eyeC);
@@ -528,6 +582,7 @@ function drawFrame(look, P, W, H, ax, ay) {
     else if (M === "ouch") { face.rect(hx + 2, mY, 2, 1, mouthC); face.set(hx + 4, mY - 1, mouthC); }
     else if (M === "laugh" || M === "goofy") { face.set(hx + 1, mY - 1, mouthC); face.rect(hx + 2, mY, 3, 1, mouthC); face.rect(hx + 2, mY - 1, 2, 1, white); face.set(hx + 4, mY - 1, mouthC); }   // cười toe ngờ nghệch
     else if (M === "cool") { face.rect(hx + 2, mY, 2, 1, dk(lip, 0.1)); face.set(hx + 4, mY - 1, dk(lip, 0.1)); }   // nhếch mép 1 bên
+    else if (M === "sharp") { face.rect(hx + 2, mY, 2, 1, dk(lip, 0.18)); face.set(hx + 4, mY, mixc(skin, lip, 0.5)); face.set(hx + 3, chinY - 1, dk(skin, 0.12)); }   // môi mỏng mím, bóng cằm
     else if (M === "smart" || M === "mischief" || M === "grin") { face.rect(hx + 2, mY, 2, 1, lip); face.set(hx + 4, mY - 1, lip); if (M === "grin") face.set(hx + 1, mY, lip); }   // nhếch mép
     else if (M === "stubborn") face.rect(hx + 2, mY, 3, 1, dk(lip, 0.15));
     else if (M === "dazed") face.set(hx + 3, mY, mouthC);
@@ -570,7 +625,7 @@ function drawFrame(look, P, W, H, ax, ay) {
   // ---------------- TÓC (bảng vẽ tay)
   const hairT = tone(hairH), hiC = lt(hairH, 0.26), loC = dk(hairH, 0.3);
   const capC = C(look.cap ?? "#18181c");
-  const pal = { h: hairC, H: hiC, d: loC, s: mixc(skin, hairC, 0.55), c: capC, C: lt(capC, 0.18), k: dk(capC, 0.25), z: dk(skin, 0.24), G: mixc(hairC, [190, 210, 230], 0.55) };
+  const pal = { h: hairC, H: look.hairShine ? C(look.hairShine) : hiC, d: loC, s: mixc(skin, hairC, 0.55), c: capC, C: lt(capC, 0.18), k: dk(capC, 0.25), z: dk(skin, 0.24), G: mixc(hairC, [190, 210, 230], 0.55) };
   const tpl = HAIR[look.hairStyle ?? "sweep"] ?? HAIR.sweep;
   const sway = [0, 0, 1, 0][(P.tail ?? 0) % 4];
   tpl.forEach((line, j) => {
@@ -631,6 +686,7 @@ function drawFrame(look, P, W, H, ax, ay) {
     limb(armG, ex, ey, handX + 1, handY + 1, 2, shortSleeve ? skin : sc); armG.ink = inkOf(shortSleeve ? skinH : topH);
     handG.rect(handX, handY, 2, 2, skin);
   } else arm(armFront, bx + hwR - 1, shY + 1, handX, handY - 1, aw, C(look.top?.color2 ?? topH), skin, !shortSleeve);
+  if (kind === "suit" && !frontGlasses) armFront.rect(Math.round(handX) - 1, Math.round(handY) - 2, 2, 1, C(look.top.shirt ?? "#eceef2"));   // cổ tay áo sơ mi trắng lộ ra
   if (G === "glasses" && gesture && acc.has("briefcase")) handG.set(hx + 2, top0 + 5, lt(skin, 0.15));        // ngón tay chạm gọng
 
   // ---------------- GHÉP

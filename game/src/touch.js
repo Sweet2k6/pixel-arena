@@ -38,15 +38,15 @@ export class TouchControls {
       <div class="stick stick-move idle"><div class="knob"></div><span class="stick-label">DI CHUYỂN</span></div>
       <div class="stick stick-aim idle"><div class="knob"></div><span class="stick-label">NGẮM · BẮN</span></div>
       <button type="button" class="tbtn t-pause" data-key="p" aria-label="Tạm dừng">❚❚</button>
-      <button type="button" class="tbtn t-swap" data-key="q" aria-label="Đổi vũ khí">⇄<small>ĐỔI SÚNG</small></button>
+      <button type="button" class="tbtn t-swap" data-key="q" aria-label="Đổi vũ khí">ĐỔI<small>SÚNG</small></button>
       <button type="button" class="tbtn t-use disabled" data-key="e" aria-label="Nhặt / tương tác">E<small class="t-use-lb">NHẶT</small></button>
-      <button type="button" class="tbtn t-merge hidden" data-key="g" aria-label="Ghép vũ khí">⚒<small>GHÉP</small></button>
-      <button type="button" class="tbtn t-skill" data-key=" " aria-label="Kỹ năng"><span class="cd"></span>★<small>KỸ NĂNG</small></button>
-      <button type="button" class="tbtn t-dash" data-key="shift" aria-label="Lướt"><span class="cd"></span>»<small>LƯỚT</small></button>
+      <button type="button" class="tbtn t-merge hidden" data-key="g" aria-label="Ghép vũ khí">GHÉP</button>
+      <button type="button" class="tbtn t-skill" data-key=" " aria-label="Kỹ năng"><span class="cd"></span>KỸ<small>NĂNG</small></button>
+      <button type="button" class="tbtn t-dash" data-key="shift" aria-label="Lướt"><span class="cd"></span>LƯỚT</button>
       <!-- CỐT TRUYỆN: bắn từng phát (chạm 1 lần = 1 viên), hồi máu, nạp đạn -->
-      <button type="button" class="tbtn t-fire" data-key="fire" aria-label="Bắn">✦<small>BẮN</small></button>
-      <button type="button" class="tbtn t-heal" data-key="f" aria-label="Hồi máu">✚<small>HỒI MÁU</small></button>
-      <button type="button" class="tbtn t-reload2" data-key="r" aria-label="Nạp đạn">R<small>NẠP ĐẠN</small></button>
+      <button type="button" class="tbtn t-fire" data-key="fire" aria-label="Bắn">BẮN</button>
+      <button type="button" class="tbtn t-heal" data-key="f" aria-label="Băng bó">BĂNG<small>BÓ</small></button>
+      <button type="button" class="tbtn t-reload2" data-key="r" aria-label="Nạp đạn">NẠP</button>
       <div class="t-bagrow hidden" aria-label="Túi Chiến Thuật">
         <button type="button" class="t-bag empty" data-key="z" aria-label="Ô túi 1"></button>
         <button type="button" class="t-bag empty" data-key="x" aria-label="Ô túi 2"></button>

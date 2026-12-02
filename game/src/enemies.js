@@ -65,6 +65,10 @@ export const ENEMY_TYPES = {
   zRunner:  { name: "Zombie Chạy Nhanh", sprite: "zRunner",  ai: "chase",   zombie: true, hp: 1.4, speed: 84, patrolSpeed: 20, radius: 8,  bodyY: -17, damage: 1, score: 16, exp: 1 },
   zBloater: { name: "Zombie Phun Độc",  sprite: "zBloater", ai: "bloater", zombie: true, hp: 5,   speed: 24, patrolSpeed: 10, radius: 11, bodyY: -21, damage: 1, score: 30, exp: 3, scale: 1.3,
               spitRange: 150, spitEvery: 3, castTime: 0.5, acidOnDeath: true, deathBlast: { radius: 48, damage: 3, playerDamage: 1 } },
+  // ---------------- CỐT TRUYỆN ----------------
+  zTeacher: { name: "Thầy Tuấn",          sprite: "zTeacher", ai: "chase",   zombie: true, hp: 14,  speed: 50, patrolSpeed: 16, radius: 9,  bodyY: -17, damage: 1, score: 0, exp: 0, scale: 1.15 },
+  zIce:     { name: "Thể Băng",          sprite: "zIce",     ai: "bossZombie", zombie: true, boss: true, hp: 42, speed: 34, patrolSpeed: 16, radius: 16, bodyY: -26, damage: 1, score: 0, exp: 0, scale: 1.6, aura: "#a6ecff", slamR: 60 },
+  zKeeper:  { name: "Người Gác Sổ",      sprite: "zKeeper",  ai: "bossZombie", zombie: true, boss: true, hp: 60, speed: 38, patrolSpeed: 16, radius: 18, bodyY: -30, damage: 2, score: 0, exp: 0, scale: 1.9, aura: "#c8102a", slamR: 70 },
   // ---------------- BOSS ----------------
   zBoss:     { name: "Zombie Đột Biến Khổng Lồ", sprite: "zBoss", ai: "bossZombie", zombie: true, boss: true, hp: 150, speed: 30, patrolSpeed: 16, radius: 24, bodyY: -38, damage: 2, score: 400, exp: 30, scale: 2.4, aura: "#4aff8a", slamR: 80 },
   boss:      { name: "Hồn Ma Tím",        sprite: "boss",      ai: "boss",      boss: true, hp: 80, speed: 40, radius: 24, bodyY: -40, damage: 2, score: 300, exp: 25, image: "enemyBoss", flying: true, scale: 2.2, aura: "#7a3cc8" },
@@ -209,7 +213,10 @@ export class Enemy {
   }
 
   update(dt, game) {
-    const p = game.player;
+    // cốt truyện: zombie có thể nhắm vào một người bạn (StoryRun gán this.tgt) chứ không chỉ người chơi
+    // cốt truyện: zombie có thể nhắm vào một người bạn (StoryRun gán this.tgt) chứ không chỉ người chơi;
+    // bị bàn ghế chắn thì đi theo điểm dẫn đường (this.nav) vòng qua
+    const t = this.nav || this.tgt, p = t && !t.dead && !t.gone && this.cfg.ai === "chase" ? t : game.player;
     this.spawnTime -= dt;
     this.flash -= dt;
     // >>> JUICE: lò xo méo người, bật lùi tắt dần, dáng trúng đòn (đặt trong Game.damageEnemy)

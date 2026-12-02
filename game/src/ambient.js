@@ -137,6 +137,7 @@ const KINDS = {
   fireflies: { n: 30, make: (p) => { p.vx = rand(-8, 8); p.vy = rand(-8, 8); p.life = rand(4, 8); p.s = 1; p.col = "#d8ff6a"; p.leaf = Math.random() < 0.35; if (p.leaf) { p.vy = rand(10, 18); p.vx = rand(-6, 6); p.col = pickOf(["#5a7a2a", "#8a6a2a", "#a07a30"]); } } },
   embers:    { n: 44, make: (p) => { p.vx = rand(-6, 6); p.vy = rand(-28, -12); p.life = rand(2, 4.5); p.s = 1; p.col = pickOf(["#ff8a2a", "#ffc23d", "#ff6a1e", "#ffe26b"]); } },
   snow:      { n: 70, make: (p) => { p.vx = rand(-10, 2); p.vy = rand(14, 26); p.life = rand(6, 11); p.s = Math.random() < 0.25 ? 2 : 1; p.col = "#ffffff"; } },
+  rain:      { n: 120, make: (p) => { p.vx = rand(-40, -30); p.vy = rand(300, 380); p.life = rand(0.5, 1.2); p.s = 4 + (Math.random() * 4 | 0); p.col = "#8aa4c8"; } },
   fog:       { n: 14, make: (p) => { p.vx = rand(4, 10) * (Math.random() < 0.5 ? -1 : 1); p.vy = rand(-1, 1); p.life = rand(10, 18); p.s = rand(30, 60); p.col = "#8a94a8"; } },
 };
 function rand(a, b) { return a + Math.random() * (b - a); }
@@ -165,7 +166,7 @@ export class Ambient {
   }
   spawn(p, cam, anywhere) {
     p.x = cam.x + rand(-20, cam.w + 20);
-    p.y = anywhere ? cam.y + rand(-20, cam.h + 20) : (this.kind === "snow" || (this.kind === "fireflies" && p.leaf) ? cam.y - 10 : this.kind === "embers" ? cam.y + cam.h + 6 : cam.y + rand(-20, cam.h + 20));
+    p.y = anywhere ? cam.y + rand(-20, cam.h + 20) : (this.kind === "snow" || this.kind === "rain" || (this.kind === "fireflies" && p.leaf) ? cam.y - 10 : this.kind === "embers" ? cam.y + cam.h + 6 : cam.y + rand(-20, cam.h + 20));
     p.age = 0; p.ph = Math.random() * 10;
     this.cfg.make(p);
     if (this.kind === "fireflies" && p.leaf && !anywhere) p.y = cam.y - 8;
@@ -181,7 +182,7 @@ export class Ambient {
       if (this.kind === "snow" || (this.kind === "fireflies" && p.leaf)) p.vx += Math.sin(this.t * 1.3 + p.ph) * 6 * dt;
       p.x += p.vx * dt; p.y += p.vy * dt;
       const out = p.x < cam.x - 70 || p.x > cam.x + cam.w + 70 || p.y < cam.y - 70 || p.y > cam.y + cam.h + 70;
-      if (p.age > p.life || out) this.spawn(p, cam, out && this.kind !== "snow" && this.kind !== "embers");
+      if (p.age > p.life || out) this.spawn(p, cam, out && this.kind !== "snow" && this.kind !== "embers" && this.kind !== "rain");
     }
   }
   /** ctx ở TỌA ĐỘ THẾ GIỚI */
@@ -199,6 +200,7 @@ export class Ambient {
           break;
         case "embers": ctx.globalAlpha = fade * (Math.sin(this.t * 20 + p.ph) > -0.6 ? 1 : 0.4); ctx.fillStyle = p.col; ctx.fillRect(x, y, 1, p.age < 0.4 ? 2 : 1); break;
         case "snow": ctx.globalAlpha = 0.8 * fade; ctx.fillStyle = p.col; ctx.fillRect(x, y, p.s, p.s); break;
+        case "rain": ctx.globalAlpha = 0.45 * fade; ctx.fillStyle = p.col; for (let k = 0; k < p.s; k++) ctx.fillRect(x - (k >> 2), y - k, 1, 1); if (p.life - p.age < 0.06) { ctx.globalAlpha = 0.4; ctx.fillRect(x - 2, y, 1, 1); ctx.fillRect(x + 1, y, 1, 1); } break;
         case "fog": {
           ctx.globalAlpha = 0.07 * fade; ctx.fillStyle = p.col;
           ctx.beginPath(); ctx.ellipse(x, y, p.s, p.s * 0.35, 0, 0, Math.PI * 2); ctx.fill();

@@ -13,7 +13,7 @@
 //       (logic của từng loại nằm trong main.js, mục SKILL_HANDLERS / Player.attack)
 //    4. Chèn ảnh của bạn vào 3 ô `sprite`, `weaponImg`, `skillIcon` (để "" thì game tự vẽ hình pixel thay thế).
 //       `sprite` là 1 ảnh TĨNH. Muốn nhân vật có hoạt ảnh từ SPRITESHEET của bạn: thêm khối `spritesheet`
-//       (xem nhân vật Bạch Ngưng Băng ở cuối file làm mẫu: đường dẫn ảnh, kích thước ô, hàng/frame của từng hoạt ảnh).
+//       (xem nhân vật Thanh Xuân ở cuối file làm mẫu: đường dẫn ảnh, kích thước ô, hàng/frame của từng hoạt ảnh).
 //       Không có `spritesheet` thì game vẽ nhân vật CHIBI theo khối `chibi` (kiểu đầu, màu tóc, áo, quần...).
 //
 //  Đường dẫn ảnh tính từ thư mục  game/  — ví dụ "assets/images/gunner.png"
@@ -30,7 +30,7 @@ export const ARMOR_REGEN = { delay: 3, interval: 0.6 };
 
 // 9 nhân vật SINH VIÊN (tỉ lệ người thật) nằm riêng trong students.js — được nối vào cuối danh sách bên dưới
 import { STUDENTS } from "./students.js";
-import { CLASSMATES } from "./classmates.js";   // 23 bạn cùng lớp (nhân vật phụ)
+import { CLASSMATES, STORY_CAST } from "./classmates.js";   // 22 bạn cùng lớp (nhân vật phụ) + người trong cốt truyện
 
 export const CHARACTERS = [
   // -----------------------------------------------------------------------------------
@@ -192,8 +192,8 @@ export const CHARACTERS = [
   // NHÂN VẬT 4 — THANH XUÂN: tay không bắn gai băng, đóng băng quái; tuyệt chiêu Ngại Ngùng
   // -----------------------------------------------------------------------------------
   {
-    id: "thanhxuan", group: "student",   // Bạch Ngưng Băng = Thanh Xuân (nhân vật chính)
-    name: "Bạch Ngưng Băng",
+    id: "thanhxuan", group: "student",   // Thanh Xuân (nhân vật chính; mật danh trong Viện: Sương)
+    name: "Thanh Xuân",
     title: "Cô nàng băng giá hay ngại",
     desc: "Đeo balo đi học mà lạc vào hầm ngục. Tay không bắn gai băng đóng băng quái; hễ ngại là trời đất nổi băng sét.",
 
@@ -467,6 +467,8 @@ export const CHARACTERS = [
   ...STUDENTS,
   // ---------------- BẠN CÙNG LỚP — nhân vật phụ (classmates.js) ----------------
   ...CLASSMATES,
+  // ---------------- NGƯỜI TRONG CỐT TRUYỆN (không hiện ở Giải Trí) ----------------
+  ...STORY_CAST,
 ];
 
 /** Nhóm hiển thị ở màn chọn nhân vật (Giải Trí): "student" nhóm chính · "classmate" bạn cùng lớp · còn lại "hero" */

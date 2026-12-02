@@ -53,7 +53,7 @@ function M(id, name, title, L, gun, st = {}) {
 }
 
 export const CLASSMATES = [
-  M("ducanh", "Đức Anh", "Lớp trưởng gương mẫu", { h: 36, st: "sidePart", f: "smart", top: "#2c3e66", bot: "#2a2c34" }, "m4", { armor: 5 }),
+  M("ducanh", "Đức Anh", "Tổ trưởng cẩn thận", { h: 36, st: "sidePart", f: "smart", top: "#2c3e66", bot: "#2a2c34" }, "m4", { armor: 5 }),
   M("tuananh", "Tuấn Anh", "Cú đêm chơi game", { h: 35, b: "slim", st: "spiky", f: "mischief", top: { kind: "hoodie", color: "#6a6e78" }, bot: "#1e2028", hair: "#16110e" }, "uzi", { speed: 104, dodge: 0.06 }),
   M("hoaibao", "Hoài Bão", "Gấu hiền", { g: "rect", h: 35, b: "fat", s: SK.b, st: "short", f: "goofy", top: "#8a3a32", bot: "#3a3f4c" }, "rpk", { hp: 8, speed: 86 }),
   M("quoccuong", "Quốc Cường", "Dân thể thao", { h: 37, st: "undercut", s: SK.c, f: "stubborn", top: { kind: "jacket", color: "#4a5a34" }, bot: { kind: "cargo", color: "#3a3628" } }, "ak", { hp: 7, armor: 5 }),
@@ -70,9 +70,23 @@ export const CLASSMATES = [
   M("quison", "Quí Sơn", "Thật thà", { h: 36, st: "short", s: SK.c, f: "calm", top: { kind: "polo", color: "#2e5a3e", collar: "#24482f" }, bot: "#2e2e34" }, "ak"),
   M("minhthat", "Minh Thật", "Nghiêm túc", { h: 35, st: "flatPart", f: "neutral", top: { kind: "shirt", color: "#f0f0f2", collar: "#ffffff", tucked: true }, extra: { belt: "#1e1a18" }, bot: "#2c303c" }, "pistol", { armor: 5 }),
   M("quoctien", "Quốc Tiến", "To con", { g: "rect", h: 37, b: "fat", s: SK.b, st: "short", f: "calm", top: { kind: "hoodie", color: "#22232a" }, bot: "#3a3f4c" }, "ak", { hp: 8, speed: 86 }),
-  M("ductien", "Đức Tiến", "Hay ngủ gật", { h: 36, b: "slim", st: "sweep", f: "calm", top: "#8a8e98", bot: "#2a2e38" }, "mp5"),
+  M("ductien", "Đức Tiến", "Lớp phó gương mẫu", { h: 36, b: "slim", st: "sweep", f: "calm", top: "#8a8e98", bot: "#2a2e38" }, "mp5"),
   M("trongtri", "Trọng Trí", "Thích sửa máy", { h: 36, st: "undercut", f: "smart", top: { kind: "shirt", color: "#d8cdb4", collar: "#ece4d0" }, bot: { kind: "cargo", color: "#4a4436" } }, "famas"),
   M("dinhtrong", "Đình Trọng", "Phượt thủ", { h: 37, st: "cap", s: SK.c, f: "stubborn", top: { kind: "jacket", color: "#2c4a7a" }, bot: "#24262c", extra: { cap: "#1c1c22" } }, "m4", { speed: 102 }),
   M("quocviet", "Quốc Việt", "Hiền lành", { h: 35, b: "slim", st: "bangs", f: "dazed", top: "#e8e8e2", bot: "#3a4560" }, "pistol", { dodge: 0.06 }),
   M("vanvinh", "Văn Vĩnh", "Lém lỉnh", { h: 34, st: "short", s: SK.e, f: "grin", top: "#d8743a", bot: "#2c3240" }, "uzi", { speed: 102 }),
 ];
+
+/**
+ * NGƯỜI TRONG CỐT TRUYỆN (không chọn được ở Giải Trí — nhóm "npc"):
+ *   hero_m / hero_f — NGƯỜI CHƠI (tên tự đặt lúc bắt đầu) · thaylam — thầy Tuấn · aotrang — người của Viện (đồ bảo hộ trắng)
+ */
+const NPC = (c) => ({ ...c, group: "npc" });
+export const STORY_CAST = [
+  // 9.0: nhân vật chính nam — tóc đen rối mái dài, mắt sắc, vest đen mở cúc + sơ mi trắng + cà vạt sọc sẫm, dây chuyền bạc
+  NPC(M("hero_m", "Bạn", "Sinh viên năm ba", { h: 37, b: "normal", st: "curtain", hair: "#141218", f: "sharp", top: { kind: "suit", color: "#1a1a22", shirt: "#eceef2", tie: "#29263a", tieStripe: "#6e6688" }, extra: { acc: ["chain"], shoeSole: "#3a3a46", hairShine: "#3a4664" }, bot: "#15151b", shoes: "#0e0e12" }, "pistol", { hp: 6 })),
+  NPC(M("hero_f", "Bạn", "Sinh viên năm ba", { h: 32, fem: true, b: "slim", s: SK.d, st: "ponytail", hair: "#1e1410", f: "neutral", top: { kind: "shirt", color: "#eef0f2", collar: "#ffffff", tucked: true }, bot: "#22252e", shoes: "#2a2a2e" }, "pistol", { hp: 6 })),
+  NPC(M("thaylam", "Thầy Tuấn", "Giảng viên", { h: 37, st: "flatPart", hair: "#3a3632", f: "calm", g: "rect", top: { kind: "shirt", color: "#9cb4d0", collar: "#d8e4f0", tucked: true }, extra: { belt: "#1e1a18" }, bot: "#2a2a30" }, "pistol")),
+  NPC(M("aotrang", "Áo Trắng", "Người của Viện", { h: 37, st: "cap", f: "neutral", top: { kind: "hoodie", color: "#e4e8ea" }, bot: "#d8dce0", shoes: "#c8ccd0", extra: { cap: "#eef2f4", mask: "#f4f6f8" } }, "pistol")),
+];
+

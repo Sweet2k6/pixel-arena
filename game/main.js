@@ -62,8 +62,20 @@ import { Enemy, pickEnemyType, MAX_ENEMY_RADIUS, CROWD, BOSS_ROTATION, ENEMY_TYP
 import { Chest, Pickup, ExpOrb, Drop, rollChest, CHEST_TIERS } from "./src/loot.js";
 import { RARITY_ORDER, rarityColor, rarityName } from "./src/rarity.js";
 import { Progress, UPGRADES, CRAFT_COST, gemsForRun } from "./src/progress.js";
-import { StoryRun, loadStorySave, storyDone } from "./src/story/storyRun.js";   // CỐT TRUYỆN kinh dị theo chương
-import { StoryUI } from "./src/story/storyUI.js";
+import { StoryRun } from "./src/story/storyRun.js";   // CỐT TRUYỆN kinh dị theo chương
+import { loadProfile, newProfile, saveProfile, loadSave, clearSave, HERO_IDS, clone, newG } from "./src/story/campaign.js";   // tiến trình chiến dịch
+import { StoryUI, READ_OPTS } from "./src/story/storyUI.js";
+/** ĐANG THỬ GAME: mở sẵn cả 8 chương ở "Chọn chương". Đổi thành false để khóa lại như bình thường. */
+const UNLOCK_ALL_CHAPTERS = true;
+// Bấm nhầm / bấm đúp vào chữ trong game: không để trình duyệt bôi xanh chữ (trừ ô nhập tên)
+for (const ev of ["mousedown", "dblclick", "selectstart"]) {
+  document.addEventListener(ev, (e) => {
+    if (e.target.closest?.("input, textarea")) return;
+    if (ev !== "mousedown" && e.cancelable) e.preventDefault();
+    if (e.detail > 1 && e.cancelable) e.preventDefault();
+    const sel = window.getSelection?.(); if (sel && sel.rangeCount && !sel.isCollapsed) sel.removeAllRanges();
+  }, true);
+}
 import { StoryAudio } from "./src/story/storyAudio.js";
 import { CHAPTERS } from "./story/chapters.js";
 import { TitleScene } from "./src/titleScene.js";   // cảnh nền màn hình chính
@@ -73,6 +85,7 @@ import { AMMO, AMMO_TYPES, AMMO_DROP, ammoTypeOf, startAmmoPool, stopAmmoPool, a
 import { Merchant, GodStatue, STATUE } from "./src/shop.js";
 import { rollPerks, expToNext, PERK_ICONS, Mods, RARITY, PERK_BY_ID, ABSORB_EVERY, VAMP_EVERY } from "./src/perks.js";
 import { LightLayer, Ambient, makeVignette } from "./src/ambient.js";
+import { PremiumFx } from "./src/story/premiumFx.js";   // 9.0: lửa nòng thật, bloom, khói súng, sương máu (cốt truyện)
 import { makeActor, LiveFx } from "./src/actors.js";
 import * as HUD from "./src/hud.js";
 import { TouchControls, isTouchDevice } from "./src/touch.js";
@@ -84,7 +97,7 @@ import { GUN_IMAGES, prepareGunSprites, updateGunFx, drawGunFx, gunFlash } from 
 // --- bản 5.0: chế độ NHẢY DÙ – NHIỆM VỤ – RÚT QUÂN ---
 import { ExtractionWorld } from "./src/extractMap.js";          // bản đồ chiến thuật 3200x2240, 4 khu
 import { HordeManager } from "./src/hordeAI.js";                // zombie tuần tra theo đàn 5–6 con
-import { Corpse, Decals, BloodFx, BLOOD_FX, bloodOf, CORPSE_CFG, kickSquash, springStep, drawShadow } from "./src/juice.js";   // xác ngã gục, vết máu, méo người
+import { Corpse, Decals, BloodFx, BLOOD_FX, bloodOf, CORPSE_CFG, kickSquash, springStep, drawShadow, drawPosed, bandaged } from "./src/juice.js";   // xác ngã gục, vết máu, méo người
 import { Stash, ITEM_IMAGES, ITEM_DEFS, ITEM_ORDER, BAG_KEYS, BAG_SLOTS, drawItemIcon } from "./src/stash.js";   // Kho Đồ vĩnh viễn + Túi Chiến Thuật
 import { ExtractionRun, EXTRACT_IMAGES, EXTRACT } from "./src/extraction.js";   // vòng đời 1 ván rút quân (+ missions.js, deploy.js)
 
@@ -241,7 +254,7 @@ const SOUND_MANIFEST = {
   arrow: "",         // Cung Thủ Xương bắn
   batArm: "",        // Dơi Cảm Tử chuẩn bị nổ
   iceBreak: "",      // tinh thể băng vỡ
-  iceShot: "", freeze: "", shyCast: "", thunder: "",   // Bạch Ngưng Băng: gai băng, đóng băng, Ngại Ngùng, sét
+  iceShot: "", freeze: "", shyCast: "", thunder: "",   // Thanh Xuân: gai băng, đóng băng, Ngại Ngùng, sét
   bossWarn: "", bossShoot: "", bossCharge: "", bossSlam: "",
   // --- Vũ khí mới (bản 3.0) ---
   poison: "", disc: "", scythe: "", sniper: "", rocket: "", meteorCast: "", meteor: "", hammer: "", bow: "", soul: "", shuriken: "",
@@ -396,6 +409,7 @@ class SoundManager {
     const now = performance.now();
     if (now - (this.lastPlay[name] ?? 0) < ({ flame: 110, shoot: 45, hit: 40, enemyDie: 45, crit: 60, explosion: 60, shuriken: 50 }[name] ?? 30)) return;
     this.lastPlay[name] = now;
+    if (this.hook && this.hook(name, volume)) return;   // 9.0: cốt truyện — tiếng súng / va chạm thật (src/story/storyAudio.js)
     const s = this.sounds[name];
     if (s) { const a = s.cloneNode(); a.volume = volume; a.play().catch(() => {}); return; }
     this.synth(name, volume);
@@ -678,7 +692,7 @@ const SKILL_HANDLERS = {
     game.shake(0.12, 2);
   },
   /**
-   * NGẠI NGÙNG (Bạch Ngưng Băng): ôm mặt ngại `duration` giây (bất tử, đứng yên). Trong lúc đó:
+   * NGẠI NGÙNG (Thanh Xuân): ôm mặt ngại `duration` giây (bất tử, đứng yên). Trong lúc đó:
    *   0.25s — sóng băng đóng băng mọi quái trên màn hình, xóa đạn của quái
    *   0.5s..hết — sét đánh xuống từng con (gần trước, xa sau): quái thường chết ngay,
    *               Tinh Anh mất `eliteDamage`, Boss mất `bossDamage` máu tối đa
@@ -841,7 +855,7 @@ class Player {
     this.moveSpeed = 0;                   // tốc độ thực tế (px/giây) đo từ vị trí -> chọn Idle / Run
     this.moveDir = 1;                     // hướng chạy ngang (bụi bay ngược lại)
     this.castTime = 0;                    // đang giữ dáng tung kỹ năng
-    this.shy = null;                      // đang Ngại Ngùng (tuyệt chiêu Bạch Ngưng Băng)
+    this.shy = null;                      // đang Ngại Ngùng (tuyệt chiêu Thanh Xuân)
     // --- VŨ KHÍ TRÊN TAY ---
     this.handX = this.x; this.handY = this.y - 19;   // vị trí bàn tay (tọa độ thế giới), cập nhật mỗi frame
     this.recoil = 0;                      // px giật lùi theo nòng (âm = đâm tới trước)
@@ -954,13 +968,13 @@ class Player {
     }
 
     // CỐT TRUYỆN: đang diễn cảnh / hội thoại -> khóa điều khiển (có thể tự đi tới 1 điểm: game.story.autoWalk)
-    const ST = game.story, locked = !!(ST && (ST.lockInput || ST.paused));
+    const ST = game.story, locked = !!(ST && (ST.lockInput || ST.paused || this.poseK > 0));
     const walkTo = locked ? ST.autoWalk : null;
 
     // --- Ngắm: chuột (TỌA ĐỘ THẾ GIỚI) hoặc cần ngắm cảm ứng ---
     if (locked) { if (walkTo) this.aim = Math.atan2(walkTo.y - this.y, walkTo.x - this.x); else if (ST.faceAng !== null) this.aim = ST.faceAng; }
     else if (TOUCH) this.aim = this.touchAim(game);
-    else { const m = worldMouse(); this.aim = Math.atan2(m.y - this.cy, m.x - this.cx); }
+    else { const m = worldMouse(); this.aim = Math.atan2(m.y - this.cy, m.x - this.cx); this.aimDist = Math.hypot(m.x - this.cx, m.y - this.cy); }
 
     // --- Đổi vũ khí: Q / lăn chuột / phím 1-2 ---
     if (!locked) {
@@ -1026,7 +1040,7 @@ class Player {
     const busy = !!(this.dash || this.roll || this.shy);
     if (this.weapon.charge) this.updateCharge(dt, game, firing && !busy);
     else if (firing && this.fireTimer <= 0 && !busy) this.attack(game);
-    if (!locked && (input.pressed.has(" ") || input.pressed.has("mouse2"))) this.useSkill(game);
+    if (!locked && !ST && (input.pressed.has(" ") || input.pressed.has("mouse2"))) this.useSkill(game);   // cốt truyện: không có kỹ năng
 
     // --- Hoạt ảnh + vũ khí trên tay ---
     this.updateAnimation(dt, game, this.x - px, this.y - py);
@@ -1149,6 +1163,7 @@ class Player {
    */
   touchAim(game) {
     const a = input.touchAim;
+    this.aimDist = 140;   // không có điểm ngắm cụ thể: đạn hội tụ ở khoảng cách vừa phải
     if (a === null) {
       const jx = input.joy.x, jy = input.joy.y;
       return jx * jx + jy * jy > 0.09 ? Math.atan2(jy, jx) : this.aim;
@@ -1163,6 +1178,7 @@ class Player {
       const score = da * 300 + Math.sqrt(d2);
       if (score < bs) { bs = score; best = e; }
     }
+    if (best) this.aimDist = Math.hypot(best.cx - this.cx, best.cy - this.cy);
     return best ? Math.atan2(best.cy - this.cy, best.cx - this.cx) : a;
   }
 
@@ -1401,7 +1417,7 @@ class Player {
   }
 
   hurt(game, fromX, fromY, dmg = 1) {
-    if (this.invulnerable || this.hp <= 0) return;
+    if (this.invulnerable || this.hp <= 0 || game.story?.safe) return;   // cốt truyện: cảnh hỗn chiến đang diễn (lệnh safe)
     if (this.char.dodge && Math.random() < this.char.dodge) {   // Minh Huy: nhỏ con, đòn sượt qua đầu
       this.hurtTimer = 0.25;
       effects.text("MISS", this.x, this.y - 30, "heal");
@@ -1424,6 +1440,7 @@ class Player {
     else { this.armorFlash = 0.3; game.shake(0.16, 3, a); game.hitStop(0.04); game.sound.play("armorHit", 0.5); }
     this.charge = null;
     FX.hit(this.cx, this.cy, a);
+    if (toHp > 0) game.story?.onPlayerHurt?.();   // cốt truyện: bạn đi cùng hốt hoảng
   }
 
   get blinking() { return this.hurtTimer > 0 && !this.dash && Math.floor(this.hurtTimer * 20) % 2 === 0; }
@@ -1457,11 +1474,11 @@ class Player {
       if (img) {
         // >>> ẢNH NHÂN VẬT CỦA BẠN (1 ảnh tĩnh) được vẽ ở đây (chân đặt tại this.x, this.y)
         c.save();
-        c.translate(Math.round(this.x), Math.round(this.y + this.bob));
+        c.translate(Math.round(this.x), Math.round(this.y + this.bob + (this.lift ?? 0)));
         if (flip) c.scale(-1, 1);
         c.drawImage(img, -img.width / 2, -img.height);
         c.restore();
-      } else if (S) S.sheet.draw(c, this.anim.col, this.anim.row, this.x, this.y, flip);
+      } else if (S) drawPosed(c, game.story?.headBandage?.(this) ? bandaged(S.sheet) : S.sheet, this.anim.col, this.anim.row, this.x, this.y + (this.lift ?? 0), flip, this.pose, this.poseK ?? 0);   // lift: nhún / giật mình · pose: nằm / ngồi (cốt truyện)
       c.globalAlpha = 1;
     }
     if (!behind) this.drawWeapon(c, game);
@@ -1506,6 +1523,7 @@ class Player {
    */
   drawWeapon(c, game) {
     if (this.shy) return;                       // đang ôm mặt: không cầm gì
+    if (this.poseK > 0.3) return;               // đang nằm / ngồi (cốt truyện): cất vũ khí
     if (this.weapon.type === "frostHand") {     // TAY KHÔNG: chỉ có đốm băng lấp lánh ở bàn tay
       const x = Math.round(this.handX + Math.cos(this.aim) * 2), y = Math.round(this.handY + Math.sin(this.aim) * 2);
       const k = Math.floor(game.time * 10) % 3, big = this.recoil > 0.5;
@@ -1515,7 +1533,7 @@ class Player {
       return;
     }
     c.save();
-    c.translate(Math.round(this.handX), Math.round(this.handY));
+    c.translate(Math.round(this.handX), Math.round(this.handY + (this.lift ?? 0)));
     c.rotate(this.aim);
     if (this.facingLeft) c.scale(1, -1);
     const rot = this.swingAngle - this.recoilRot;
@@ -1561,6 +1579,7 @@ class Game {
     this.corpses = []; this.decals = new Decals(); this.blood = new BloodFx(this.decals);   // xác quái, vết máu / cháy sém, máu phun (src/juice.js)
     // Ánh sáng & thời tiết
     this.light = new LightLayer(W, H);
+    this.pfx = new PremiumFx(W, H);
     this.vignette = makeVignette(W, H);
     this.lightList = []; this.lightPool = [];
     this.ambient = null;
@@ -1591,15 +1610,18 @@ class Game {
   aimTarget(p) { return aimPoint(p); }
 
   // ---------------- CỐT TRUYỆN ----------------
-  /** Bắt đầu / chơi tiếp 1 chương (cont = tải lần lưu cuối) */
-  startStory(chId, cont = false) {
+  /** Bắt đầu 1 chương. o: { save } — tải lần lưu giữa chương. Cần đã có hồ sơ người chơi (tên + giới tính). */
+  startChapter(chId, o = {}) {
     const ch = CHAPTERS.find((c) => c.id === chId);
-    if (!ch || ch.locked) return;
-    const save = cont ? loadStorySave(chId) : null;
-    const char = CHARACTERS.find((c) => c.id === ch.hero) ?? CHARACTERS[0];
+    const profile = loadProfile();
+    if (!ch || ch.locked || !profile) { this.goMenu("title"); return; }
+    if (!o.save && !profile.Gat[chId]) { profile.Gat[chId] = clone(profile.G ?? newG()); saveProfile(profile); }
+    const base = CHARACTERS.find((c) => c.id === HERO_IDS[profile.gender]) ?? CHARACTERS[0];
+    const char = { ...base, name: profile.name };
     this.story?.stop();
     this.story = null;
-    this.reset(char, null, { story: { chapter: ch, save } });
+    this.storyUI.hideAll();
+    this.reset(char, null, { story: { chapter: ch, opts: { save: o.save ?? null, profile } } });
     this.state = GAME_STATE.PLAYING;
     this.paused = false;
     input.mouse.left = false;
@@ -1610,6 +1632,24 @@ class Game {
     this.sound.setMusic("");
     canvas.focus();
     this.story.begin();
+  }
+  /** Chơi tiếp: tải lần lưu giữa chương, không có thì vào chương đang dở */
+  continueStory() {
+    const p = loadProfile();
+    if (!p) { this.ui.showMenu("create"); return; }
+    const sv = loadSave();
+    if (sv && CHAPTERS.some((c) => c.id === sv.chapter && !c.locked)) this.startChapter(sv.chapter, { save: sv });
+    else this.startChapter(CHAPTERS.some((c) => c.id === p.chapter) ? p.chapter : "ch1");
+  }
+  /** Tạo hồ sơ mới rồi vào chương 1 */
+  newStory(name, gender) { newProfile(name, gender); this.startChapter("ch1"); }
+  /** Thử nhanh 1 chương (hash #story-chX): tạo hồ sơ thử nếu chưa có */
+  startStory(chId, cont = false) {
+    let p = loadProfile();
+    if (!p) p = newProfile(/-f\b/.test(location.hash) ? "Thư" : "Tú", /-f\b/.test(location.hash) ? "f" : "m");
+    const sv = cont ? loadSave() : null;
+    if (sv?.chapter === chId) return this.startChapter(chId, { save: sv });
+    this.startChapter(chId);
   }
   /** Chương: sang phòng khác (dọn đạn / quái / xác / vết máu của phòng cũ, dựng phòng mới) */
   storySwitchMap(mapId) {
@@ -1622,7 +1662,7 @@ class Game {
     this.corpses = []; this.decals.clear(); this.blood.clear(); this.pickups = []; this.chests = [];
     this.pending = []; this.shells = []; this.zones = []; this.strikes = []; this.minions = []; this.particles = [];
     this.beams = []; this.waves = []; this.shocks = []; this.flashes = []; this.bolts = []; this.iceLines = [];
-    effects.clear();
+    effects.clear(); this.pfx.clear();
     this.world = this.story.makeWorld(mapId);
     this.decals.world = this.world;
     if (this.grid.cols !== Math.ceil(WORLD.w / GRID_CELL) || this.grid.rows !== Math.ceil(WORLD.h / GRID_CELL)) this.grid = new SpatialGrid(WORLD.w, WORLD.h, GRID_CELL);
@@ -1633,8 +1673,9 @@ class Game {
   /** Chết trong chương: tải lần lưu cuối (không có thì chơi lại từ đầu chương) */
   restartStory() {
     const id = this.story?.ch.id;
-    if (!id) return this.goMenu("story");
-    this.startStory(id, !!loadStorySave(id));
+    if (!id) return this.goMenu("title");
+    const sv = loadSave();
+    this.startChapter(id, sv?.chapter === id ? { save: sv } : {});
   }
 
   // ---------------- Chuyển trạng thái ----------------
@@ -1767,7 +1808,7 @@ class Game {
 
   /** Về menu. screen: "title" | "story" | "fun" (mặc định: đang chơi cốt truyện -> danh sách chương, còn lại -> Giải Trí) */
   goMenu(screen = null) {
-    if (this.story) { screen ??= "story"; this.story.stop(); this.story = null; this.player = null; }
+    if (this.story) { screen ??= "title"; this.story.stop(); this.story = null; this.player = null; }
     // rời trận Rút Quân giữa chừng = coi như tử trận (mất đồ mang theo)
     if (this.run && this.run.phase !== "done") {
       if (this.run.phase === "tacmap" || this.run.phase === "jumpcut") this.refundKit();
@@ -1838,7 +1879,7 @@ class Game {
     for (const o of this.orbs) ExpOrb.pool.release(o);
     for (const d of this.drops) Drop.pool.release(d);
     const story = opts.story ?? null;
-    if (story) { this.story = new StoryRun(this, story.chapter, story.save); this.world = this.story.makeWorld(); }   // CỐT TRUYỆN: phòng vẽ bằng chữ
+    if (story) { this.story = new StoryRun(this, story.chapter, story.opts ?? {}); this.world = this.story.makeWorld(); }   // CỐT TRUYỆN: phòng vẽ bằng chữ
     else if (extract) this.world = new ExtractionWorld(this.assets.images);   // tự đổi WORLD thành 3200x2240
     else { Object.assign(WORLD, ARCADE_WORLD); this.world = new World(biome, this.assets.images); }
     if (this.decals) this.decals.world = this.world;   // vết máu không in lên tường
@@ -1848,7 +1889,7 @@ class Game {
     this.minimap = this.world.renderMinimap(HUD.MINIMAP.w, HUD.MINIMAP.h);
     // nâng cấp vĩnh viễn từ Sảnh chờ + vũ khí phụ đã chọn ở Kho Vũ Khí
     const pr = this.progress, sec = pr.secondary && pr.isUnlocked(pr.secondary) ? WEAPONS[pr.secondary] : null;
-    this.player = new Player(char, this.world.spawn, { hp: pr.level(char.id, "hp"), armor: pr.level(char.id, "armor"), cd: pr.level(char.id, "cd"), weapon: pr.level(char.id, "weapon"), secondary: sec });
+    this.player = new Player(char, this.world.spawn, story ? {} : { hp: pr.level(char.id, "hp"), armor: pr.level(char.id, "armor"), cd: pr.level(char.id, "cd"), weapon: pr.level(char.id, "weapon"), secondary: sec });
     if (this.player.weapons[1]) this.player.weapons[1].crafted = true;   // vũ khí chế tạo bằng Ngọc: vĩnh viễn, không mang về Kho Đồ
     const kitW = extract && opts.kit?.weapon && WEAPONS[opts.kit.weapon.id];
     if (kitW) this.player.weapons[1] = makeWeapon(kitW, opts.kit.weapon.lvl ?? 1);   // súng mang từ Kho Đồ (mất nếu tử trận)
@@ -1906,7 +1947,10 @@ class Game {
     const v = parseInt(color.slice(1), 16);
     if (!this.flashFx || time >= this.flashFx.t) this.flashFx = { r: (v >> 16) & 255, g: (v >> 8) & 255, b: v & 255, t: time, max: time };
   }
-  hitStop(t) { this.freeze = Math.max(this.freeze, t); }
+  hitStop(t) {
+    if (this.story) t = Math.min(0.035, t * 0.4);   // cốt truyện: khựng rất nhẹ, không làm game như bị giật
+    this.freeze = Math.max(this.freeze, t);
+  }
   /** Tiếng ồn (súng nổ, vụ nổ) — chế độ Rút Quân: bầy zombie trong bán kính sẽ nghe thấy và kéo tới */
   makeNoise(x, y, radius) { if (radius > 0) { this.horde?.noise(x, y, radius); this.story?.noise(x, y, radius); } }
   get boss() { for (const e of this.enemies) if (e.boss && !e.dead) return e; return null; }
@@ -1994,7 +2038,7 @@ class Game {
     return pt;
   }
 
-  // ---------- ĐƯỜNG GAI BĂNG (đòn đánh thường Bạch Ngưng Băng) ----------
+  // ---------- ĐƯỜNG GAI BĂNG (đòn đánh thường Thanh Xuân) ----------
   /**
    * Băng lan dọc mặt đất từ chân nhân vật theo hướng ngắm, dài w.range px với tốc độ w.speed.
    * Cứ mỗi ICE_STEP px mọc 1 cụm gai (spritesheet "iceSpikes"); mọi quái trên đường bị trúng 1 lần + đóng băng.
@@ -2125,12 +2169,13 @@ class Game {
    */
   damageEnemy(e, dmg, angle, knock, opts = {}) {
     if (e.dead) return false;
+    e.byAlly = !!opts.ally;   // cốt truyện: đòn của bạn bè (không tính vào số zombie người chơi hạ)
     this.horde?.onEnemyHurt(e);   // zombie bị bắn mà đàn chưa phát hiện -> cả đàn hú lên lao tới
     const p = this.player;
     // CHÍ MẠNG: x2 sát thương (tỉ lệ gốc của nhân vật + thẻ Mắt Đại Bàng + vũ khí)
     let crit = false;
     if (!opts.noCrit && !opts.quiet && Math.random() < p.mods.crit + (opts.critBonus ?? 0)) { crit = true; dmg *= 2; }
-    if (e.freezeT > 0 && p.char.frozenBonus) dmg *= 1 + p.char.frozenBonus;   // Bạch Ngưng Băng: Máu lạnh
+    if (e.freezeT > 0 && p.char.frozenBonus) dmg *= 1 + p.char.frozenBonus;   // Thanh Xuân: Máu lạnh
     // Khiên Hiệp Sĩ: đòn đến từ chính diện bị giảm 75%
     if (e.cfg.shieldArc && !opts.pierce && !opts.explosive) {
       const from = angle + Math.PI;   // hướng đòn đánh tới (nhìn từ quái)
@@ -2141,6 +2186,7 @@ class Game {
         FX.parry(e.cx + Math.cos(e.facing) * 8, e.cy + 10);
       }
     }
+    if (e.story?.immortal) { dmg = 0; e.stun?.(0.45); }   // cốt truyện: kẻ đuổi theo không chết, chỉ khựng lại
     e.hp -= dmg;
     e.flash = 0.08;
     // >>> JUICE (src/juice.js): méo người + bật lùi theo hướng đạn + dáng trúng đòn (giới hạn 1 lần / 0.4s để vẫn thấy dáng đi)
@@ -2161,7 +2207,7 @@ class Game {
     }
     // >>> GAME JUICE: chí mạng = khựng hình 25ms + số to vàng/đỏ có "!"
     if (crit) { FX.crit(e.cx, e.cy, angle); FX.critText(e.cx, e.cy - 12, dmg); this.sound.play("crit", 0.45); this.hitStop(0.025); }
-    else if (!opts.quiet || Math.random() < 0.3) FX.damage(e.cx, e.cy - 10, dmg);
+    else if (!opts.noNum && (!opts.quiet || Math.random() < 0.3)) FX.damage(e.cx, e.cy - 10, dmg);   // noNum: đòn của bạn bè (cốt truyện) không hiện số
     if (e.hp <= 0) { this.killEnemy(e); return true; }
     return false;
   }
@@ -2688,7 +2734,7 @@ class Game {
       this.overTimer -= dt;
       if (this.overTimer <= 0) {
         this.overShown = true;
-        if (this.story) this.storyUI.showDeath(!!loadStorySave(this.story.ch.id), () => this.restartStory(), () => this.goMenu("story"));
+        if (this.story) this.storyUI.showDeath(this.story.hasSave(), () => this.restartStory(), () => this.goMenu("title"));
         else if (this.run?.result) this.ui.showExtractResult(this.run.result); else this.ui.showGameOver();
       }
       return;
@@ -2779,6 +2825,65 @@ class Game {
     if (this.merchantT > 0 && (this.merchantT -= dt) <= 0) this.spawnMerchant();
   }
 
+  /** Đạn vệt sáng: quét đoạn (sx,sy)->(x,y), trúng quái nào gần nòng trước thì tính trước */
+  tracerHits(b) {
+    const x0 = b.sx, y0 = b.sy, x1 = b.x, y1 = b.y, dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy || 1;
+    const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, half = Math.sqrt(l2) / 2;
+    const near = this.grid.query(mx, my, half + b.radius + MAX_ENEMY_RADIUS, this.qBullet);
+    const hits = [];
+    for (let i = 0; i < near.length; i++) {
+      const e = near[i];
+      if (e.dead || e.spawnTime > 0.2 || !b.canHit(e)) continue;
+      // trúng cả thân hình (chân -> đầu), không chỉ vòng tròn ở giữa bụng
+      const rr = b.radius + e.radius + 1, top = e.cy - (e.y - e.cy) * 0.9, bot = e.y - 2;
+      let best = Infinity, by = e.cy;
+      for (const py of [bot, e.cy, (e.cy + top) / 2, top]) { const d = pointSegDist2(e.cx, py, x0, y0, x1, y1) * (py === e.cy ? 1 : 1.25); if (d < best) { best = d; by = py; } }
+      if (best <= rr * rr) hits.push([((e.cx - x0) * dx + (by - y0) * dy) / l2, e, b.real && this.isHeadshot(e, b)]);
+    }
+    if (!hits.length) return false;
+    hits.sort((a, c) => a[0] - c[0]);
+    const angle = Math.atan2(b.vy, b.vx);
+    for (const [t, e, head] of hits) {
+      if (e.dead) continue;
+      const keepFlying = b.onHitEnemy(e, this);
+      if (b.real) this.realHit(e, b, angle, head);
+      else this.damageEnemy(e, b.damage, angle, b.knock, { critBonus: b.critBonus });
+      if (!keepFlying) { const k = Math.max(0, Math.min(1, t)); b.x = x0 + dx * k; b.y = y0 + dy * k; b.dead = false; b.finish(this); return true; }
+    }
+    return false;
+  }
+
+  /**
+   * Súng thật: có phải phát vào đầu không. Nhìn từ trên xuống thì đạn luôn chạm thân trước, nên xét theo
+   * điểm người chơi đang ngắm: ngắm vào đầu con này (≤ 7.5px) VÀ đường đạn (đã tản) thật sự đi qua điểm đó (≤ 6px)
+   */
+  isHeadshot(e, b) {
+    if (b.aimX == null) return false;
+    const hx = e.cx, hy = e.cy - (e.y - e.cy) * 0.55;
+    if ((b.aimX - hx) ** 2 + (b.aimY - hy) ** 2 > 7.5 * 7.5) return false;
+    const vl = Math.hypot(b.vx, b.vy) || 1, ux = b.vx / vl, uy = b.vy / vl, rx = b.aimX - b.sx0, ry = b.aimY - b.sy0;
+    const along = rx * ux + ry * uy, perp = Math.abs(rx * uy - ry * ux);
+    return along > 0 && perp <= 6;
+  }
+
+  /** Súng thật (cốt truyện): trúng đầu là gục, trúng thân thì mất một phần lớn máu (súng lục 2 phát, súng trường 1–2 phát) */
+  realHit(e, b, angle, head) {
+    const immortal = e.story?.immortal, big = e.boss || e.cfg?.boss;
+    let dmg;
+    if (immortal) dmg = b.damage;
+    else if (head) dmg = big ? Math.max(b.damage * 3, e.maxHp * 0.12) : e.hp + 99;
+    else dmg = big ? b.damage * 1.2 : Math.max(b.damage, e.maxHp * (b.body ?? 0.5) + 0.01);
+    const killed = this.damageEnemy(e, dmg, angle, b.knock * (head ? 1.4 : 1), { noCrit: true, noNum: true });
+    this.pfx.hit(e.cx, head ? e.cy - (e.y - e.cy) * 0.55 : e.cy, angle, head && !immortal, bloodOf(e) === "green" ? "#3a6a1a" : "#7a0a12");
+    e.lastHead = !!head;
+    if (head && !immortal) {   // phát vào đầu: tóe máu mạnh, khựng một nhịp, tiếng "phập"
+      this.blood.spray(bloodOf(e), e.cx, e.y, Math.max(6, e.y - e.cy + 8), angle, 14, 1.4);
+      this.sound.play("crit", 0.35);
+      this.freeze = Math.max(this.freeze, 0.03);
+    }
+    return killed;
+  }
+
   /** Phần chung của 2 chế độ sau khi quái đã di chuyển: va chạm, vật phẩm, hiệu ứng, camera */
   afterEnemies(dt, p) {
     const world = this.world;
@@ -2790,7 +2895,8 @@ class Game {
 
     // --- Va chạm: đạn người chơi -> quái (chỉ xét quái trong các ô lưới quanh viên đạn) ---
     for (const b of this.bullets) {
-      if (b.dead) continue;
+      if (b.dead && !b.tracer) continue;
+      if (b.tracer) { if (!b.segDone) this.tracerHits(b); continue; }
       const near = this.grid.query(b.x, b.y, b.radius + MAX_ENEMY_RADIUS, this.qBullet);
       for (let i = 0; i < near.length; i++) {
         const e = near[i];
@@ -2799,7 +2905,8 @@ class Game {
         if (dx * dx + dy * dy <= rr * rr) {        // khoảng cách bình phương, không Math.sqrt
           const angle = Math.atan2(b.vy, b.vx);
           const keepFlying = b.onHitEnemy(e, this);   // đốt / làm chậm / xuyên / bật sang quái khác
-          this.damageEnemy(e, b.damage, angle, b.knock, { quiet: b.style === "flame", ice: b.style === "iceSpike", critBonus: b.critBonus });
+          if (b.real) this.realHit(e, b, angle, this.isHeadshot(e, b));   // súng thật (cốt truyện)
+          else this.damageEnemy(e, b.damage, angle, b.knock, { quiet: b.style === "flame", ice: b.style === "iceSpike", critBonus: b.critBonus });
           if (!keepFlying) { b.finish(this); break; }
         }
       }
@@ -2816,7 +2923,7 @@ class Game {
     }
     // --- Va chạm: thân quái -> người chơi ---
     for (const e of this.grid.query(p.cx, p.cy, p.radius + MAX_ENEMY_RADIUS, this.qContact)) {
-      if (!e.dead && e.canHurt && circleHit(p.cx, p.cy, p.radius, e.cx, e.cy, e.radius)) p.hurt(this, e.cx, e.cy, e.contactDamage);
+      if (!e.dead && e.canHurt && !e.tgt && circleHit(p.cx, p.cy, p.radius, e.cx, e.cy, e.radius)) p.hurt(this, e.cx, e.cy, e.contactDamage);   // e.tgt: đang mải vồ một người bạn (cốt truyện)
     }
 
     this.updateHazards(dt);
@@ -2877,11 +2984,13 @@ class Game {
     sweep(this.pickups);
     for (const list of [this.beams, this.bolts, this.waves, this.shocks, this.flashes, this.banners, this.particles]) sweepLife(list);
     this.updateFx(dt);
+    if (this.story) this.pfx.update(dt);
     this.ambient?.update(dt, this.camera);
 
     // --- Camera bám theo, nhìn hơi lệch theo hướng chuột ---
-    const m = aimPoint(p);
-    this.camera.follow(p.x, p.cy, dt, clamp((m.x - p.x) * 0.18, -40, 40), clamp((m.y - p.cy) * 0.18, -26, 26));
+    const m = aimPoint(p), cf = this.story?.camFocus;
+    if (cf) this.camera.follow(cf.x, cf.y, dt * cf.k);   // cốt truyện: máy quay lia tới một chỗ (lệnh cam)
+    else this.camera.follow(p.x, p.cy, dt, clamp((m.x - p.x) * 0.18, -40, 40), clamp((m.y - p.cy) * 0.18, -26, 26));
 
     if (p.hp <= 0) {
       if (p.mods.phoenix > 0 && !this.reviveUsed) this.revive();
@@ -3146,6 +3255,7 @@ class Game {
     this.lightAdder ??= (x, y, r, col, a, glow, cone) => this.addLight(x, y, r, col, a, glow, cone);
     this.run?.lights(this.lightAdder, cam);
     this.story?.lights(this.lightAdder, cam);   // đèn pin hình nón, đèn trần chập chờn, ánh sét qua cửa sổ
+    if (this.story) this.pfx.lights(this.lightAdder);   // lửa đầu nòng: chỉ sáng một vùng quanh nòng súng
     if (p.charge && this.state === GAME_STATE.PLAYING) this.addLight(p.x, p.cy, 40 + 40 * p.chargeK, p.weapon.color, 0.6 + 0.4 * p.chargeK, 0.3);
     for (const b of this.beams) this.addLight((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, 60, b.color, b.life / b.max, 0.2);
     for (const b of this.bolts) { const q = b.pts[b.pts.length - 1]; this.addLight(q[0], q[1], 50, b.color, b.life / b.max, 0.3); }
@@ -3229,12 +3339,14 @@ class Game {
     this.drawRains();
     this.horde?.drawOverlay(ctx);                  // dấu "!" khi cả đàn zombie hú lên
     run?.drawOverlay(ctx);                         // lựu đạn, khói pháo sáng, trực thăng, thanh tiến độ nhiệm vụ
+    if (this.story) { this.story.drawRays?.(ctx); this.pfx.drawWorld(ctx); }   // vệt sáng cửa sổ · khói súng · sương máu
     this.story?.drawOverlay(ctx);                  // mắt zombie đỏ lừ trong bóng tối
     this.drawBeams();
     HUD.drawShockwaves(ctx, this.shocks);
     this.drawParticles();
     effects.draw(ctx, cam, 1);                     // tia lửa, vệt chém, trúng đòn, nổ... (spritesheet)
     drawGunFx(ctx);                                // lửa đầu nòng / vỏ đạn dạng sprite của súng Pixel Armory
+    if (this.story) this.pfx.drawEmissive(ctx);    // lửa đầu nòng hình sao + tàn lửa (cốt truyện)
     const P = this.player;                         // con mèo trên đầu lúc Ngại Ngùng: vẽ đè lên hiệu ứng cho dễ thấy
     if (alive && P.shy) drawCat(ctx, P.x + (P.facingLeft ? -1 : 1), P.y - 33, P.facingLeft, P.shy.t);
     for (const f of this.flashes) {    // LỬA ĐẦU NÒNG: quầng sáng + tia dài về trước + 2 tia chéo + lõi trắng (theo hướng ngắm)
@@ -3254,6 +3366,9 @@ class Game {
     this.drawPickupLabels();
     if (this.debug) this.drawDebug();
     ctx.restore();
+
+    // ---- HẬU KỲ (cốt truyện): bloom chỗ sáng + chỉnh màu điện ảnh ----
+    if (this.story && this.light.enabled) { this.pfx.bloom(ctx, canvas); this.pfx.grade(ctx); }
 
     // ---- HUD (tọa độ màn hình) ----
     ctx.drawImage(this.vignette, 0, 0);
@@ -3428,7 +3543,9 @@ class Game {
 
   /** Tên vũ khí trên đất (màu độ hiếm) + lời nhắc tương tác [E] */
   drawPickupLabels() {
-    const p = this.player, tgt = this.interactTarget;
+    const p = this.player, ST = this.story;
+    // cốt truyện: đang hội thoại / cắt cảnh thì không nhắc [E] (tránh nhãn cũ nằm sai chỗ)
+    const tgt = ST && (ST.paused || ST.busy || ST.lockInput || this.storyUI.cur) ? null : this.interactTarget;
     ctx.font = "7px monospace"; ctx.textAlign = "center"; ctx.textBaseline = "top";
     for (const pk of this.pickups) {
       if ((pk.x - p.x) ** 2 + (pk.y - p.y) ** 2 > 60 * 60) continue;
@@ -3439,6 +3556,7 @@ class Game {
       }
       HUD.text(ctx, label, Math.round(pk.x), Math.round(pk.y - 26), pk.color);
     }
+    if (!tgt && this.story) this.storyUI.setPrompt(null);
     if (tgt) {
       const key = TOUCH ? "Nút E" : "[E]";
       let txt, x = tgt.ref.x, y = tgt.ref.y;
@@ -3446,6 +3564,12 @@ class Game {
       else if (tgt.kind === "merchant") { txt = `${key} Mua đồ · Vàng ${this.gold}`; y -= 52; }
       else if (tgt.kind === "statue") { const pr = tgt.ref.price; txt = pr === null ? "Tượng Thần đã cạn phép lành" : `${key} Cầu phúc · ${pr} Vàng`; y -= 46; }
       else { txt = tgt.label === "Đang lục soát..." ? tgt.label : `${key} ${tgt.label}`; x = tgt.x; y = tgt.y; }
+      if (this.story) {   // cốt truyện: lời nhắc bằng chữ sắc nét (lớp DOM)
+        const cam = this.camera;
+        this.storyUI.setPrompt(txt, (x - cam.rx) / W, (y - cam.ry) / H);
+        ctx.textAlign = "left"; ctx.font = "8px monospace";
+        return;
+      }
       const w = Math.ceil(ctx.measureText(txt).width) + 8;
       ctx.fillStyle = "rgba(12,10,20,0.85)"; ctx.fillRect(Math.round(x - w / 2), Math.round(y - 1), w, 10);
       ctx.fillStyle = "#ffe26b"; ctx.fillRect(Math.round(x - w / 2), Math.round(y + 9), w, 1);
@@ -3659,7 +3783,7 @@ class Game {
 }
 
 // =====================================================================================
-//  CON MÈO ngồi trên đầu Bạch Ngưng Băng lúc Ngại Ngùng (pixel art vẽ tay, quay mặt sang PHẢI)
+//  CON MÈO ngồi trên đầu Thanh Xuân lúc Ngại Ngùng (pixel art vẽ tay, quay mặt sang PHẢI)
 //    k viền · o cam · O vằn cam đậm · w trắng · p hồng · e mắt
 // =====================================================================================
 const CAT_PAL = { k: "#1a1420", o: "#f2a04a", O: "#c0662a", w: "#fff4e6", p: "#ff9ab8", e: "#1a1420", y: "#7cf0ff" };
@@ -3818,18 +3942,20 @@ class MenuUI {
       cabEta: $("cab-eta"), cabEtaWrap: $("cab-eta-wrap"), cabLight: $("cab-light"), cabAmmo: $("cab-ammo"),
       cabBack: $("cab-back"), cabJump: $("cab-jump"), cabToggle: $("cab-toggle"), cabKitX: $("cab-kit-x"), cabSkip: $("cab-skip"),
       // --- bản 7.0: MÀN HÌNH CHÍNH (Cốt Truyện / Giải Trí) · danh sách chương · lưới chọn nhân vật ---
-      titleScreen: $("title-screen"), tsMenu: $("ts-menu"), tsMute: $("ts-mute"), tsStorySub: $("ts-story-sub"), tsVer: $("ts-ver"),
-      storyScreen: $("story-screen"), chapterList: $("chapter-list"), ssBack: $("ss-back"),
+      titleScreen: $("title-screen"), tsMenu: $("ts-menu"), tsMute: $("ts-mute"), tsText: $("ts-text"), tsSpeed: $("ts-speed"), tsVer: $("ts-ver"), tsLogo: $("ts-logo"), tsSave: $("ts-save"),
+      storyScreen: $("story-screen"), chapterList: $("chapter-list"), ssBack: $("ss-back"), ssConfirm: $("ss-confirm"),
+      createScreen: $("create-screen"), csGender: $("cs-gender"), csName: $("cs-name"), csWarn: $("cs-warn"), csOk: $("cs-ok"), csBack: $("cs-back"),
       funBack: $("fun-back"), charGrid: $("char-grid"), openArmory: $("open-armory"), openUpgrade: $("open-upgrade"), openPortal: $("open-portal"),
     };
-    this.screen = "title";   // "title" | "story" | "fun"
-    this.tsSel = 0; this.chSel = 0;
+    this.screen = "title";   // "title" | "story" (chọn chương) | "create" (tạo nhân vật) | "fun"
+    this.tsSel = 0; this.chSel = 0; this.csGender = "m"; this.chConfirm = null;
     this.scene = new TitleScene();
     this.menuAudio = new StoryAudio();   // mưa + ù ù rợn người ở màn hình chính
     this.scene.onThunder = () => { if (this.game.state === GAME_STATE.MENU) this.menuAudio.thunder(this.game.sound, 0.5); };
     this.preview = null;                 // nhân vật đứng giữa màn Giải Trí
     this.buildCharGrid();
     this.buildTitle();
+    this.buildLogo();
     this.bindEvents();
     this.syncMute();
     this.selectMap(game.mapIndex, false);
@@ -3846,13 +3972,43 @@ class MenuUI {
     c.getContext("2d").putImageData(img, 0, 0);
   }
 
+  /** Tên game ở màn hình chính: chữ vẽ ở độ phân giải thấp rồi phóng to (nét pixel tự nhiên, có dấu tiếng Việt) */
+  buildLogo() {
+    const c = this.el.tsLogo, g = c.getContext("2d"), W2 = c.width, H2 = c.height;
+    const tmp = document.createElement("canvas"); tmp.width = W2; tmp.height = H2;
+    const t = tmp.getContext("2d");
+    t.font = 'bold 30px "Times New Roman", "Noto Serif", Cambria, serif'; t.textAlign = "center"; t.textBaseline = "alphabetic";
+    t.fillStyle = "#fff"; t.fillText("SĨ SỐ 33", W2 / 2, 40);
+    const src = t.getImageData(0, 0, W2, H2), out = g.createImageData(W2, H2), d = src.data, o = out.data;
+    const on = (x, y) => x >= 0 && y >= 0 && x < W2 && y < H2 && d[(y * W2 + x) * 4 + 3] > 110;
+    for (let y = 0; y < H2; y++) for (let x = 0; x < W2; x++) {
+      const i = (y * W2 + x) * 4;
+      let col = null;
+      if (on(x, y)) col = y > 30 ? [176, 160, 140] : y > 22 ? [214, 202, 182] : [236, 228, 212];
+      else if (on(x - 1, y - 1) || on(x, y - 1) || on(x - 1, y)) col = [110, 16, 24];   // bóng đỏ sẫm lệch xuống
+      else if (on(x - 2, y - 2)) col = [40, 6, 10];
+      if (col) { o[i] = col[0]; o[i + 1] = col[1]; o[i + 2] = col[2]; o[i + 3] = 255; }
+    }
+    g.putImageData(out, 0, 0);
+  }
+
   bindEvents() {
     const g = this.game;
-    // MÀN HÌNH CHÍNH · CỐT TRUYỆN · GIẢI TRÍ
+    // MÀN HÌNH CHÍNH · TẠO NHÂN VẬT · CHỌN CHƯƠNG · GIẢI TRÍ
     this.el.tsMenu.addEventListener("click", (e) => { const b = e.target.closest("[data-go]"); if (b) { g.sound.unlock(); this.go(b.dataset.go); } });
-    this.el.tsMenu.addEventListener("pointermove", (e) => { const b = e.target.closest("[data-go]"); if (b) { this.tsSel = [...this.el.tsMenu.children].indexOf(b); this.markTitle(); } });
+    this.el.tsMenu.addEventListener("pointermove", (e) => { const b = e.target.closest("[data-go]"); if (b) { this.tsSel = this.tsItems().indexOf(b); this.markTitle(); } });
     this.el.tsMute.addEventListener("click", () => { g.sound.unlock(); this.toggleMute(); });
+    // cỡ chữ / tốc độ chữ hội thoại (bấm để đổi vòng)
+    const syncRead = () => { const o = READ_OPTS.load(); READ_OPTS.apply(o); this.el.tsText.textContent = `Cỡ chữ: ${READ_OPTS.sizes[o.size][0]}`; this.el.tsSpeed.textContent = `Chữ hiện: ${READ_OPTS.speeds[o.speed][0]}`; };
+    this.el.tsText.addEventListener("click", () => { const o = READ_OPTS.load(); o.size = (o.size + 1) % READ_OPTS.sizes.length; READ_OPTS.save(o); syncRead(); g.sound.play("uiSelect", 0.4); });
+    this.el.tsSpeed.addEventListener("click", () => { const o = READ_OPTS.load(); o.speed = (o.speed + 1) % READ_OPTS.speeds.length; READ_OPTS.save(o); syncRead(); g.sound.play("uiSelect", 0.4); });
+    syncRead();
     this.el.ssBack.addEventListener("click", () => this.showMenu("title"));
+    this.el.csGender.addEventListener("click", (e) => { const b = e.target.closest("[data-g]"); if (b) { this.csGender = b.dataset.g; this.markGender(); g.sound.play("uiSelect", 0.4); } });
+    this.el.csOk.addEventListener("click", () => this.createDone());
+    this.el.csBack.addEventListener("click", () => this.showMenu("title"));
+    this.el.csName.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); this.createDone(); } else if (e.key === "Escape") { this.el.csName.blur(); } e.stopPropagation(); });
+    this.el.csName.addEventListener("keyup", (e) => e.stopPropagation());
     this.el.funBack.addEventListener("click", () => this.showMenu("title"));
     this.el.openArmory.addEventListener("click", () => this.openPanel("armory"));
     this.el.openUpgrade.addEventListener("click", () => this.openPanel("upgrade"));
@@ -4242,6 +4398,7 @@ class MenuUI {
   toggleMute() { this.game.sound.toggleMute(); this.syncMute(); }
   syncMute() {
     const m = this.game.sound.muted;
+    this.el.tsMute.textContent = m ? "Âm thanh: tắt" : "Âm thanh: bật";
     this.el.mute.textContent = m ? "🔇" : "🔊";
     this.el.mute.title = m ? "Bật âm thanh (M)" : "Tắt âm thanh (M)";
     this.el.mute.setAttribute("aria-pressed", String(m));
@@ -4265,23 +4422,31 @@ class MenuUI {
       }
       return;
     }
-    const up = k.has("arrowup") || k.has("w"), down = k.has("arrowdown") || k.has("s");
+    const typing = document.activeElement?.tagName === "INPUT";
+    const up = k.has("arrowup") || (!typing && k.has("w")), down = k.has("arrowdown") || (!typing && k.has("s"));
     if (this.screen === "title") {
-      const n = this.el.tsMenu.children.length;
+      const items = this.tsItems(), n = items.length;
       if (up) { this.tsSel = (this.tsSel + n - 1) % n; this.markTitle(); g.sound.play("uiSelect", 0.3); }
       if (down) { this.tsSel = (this.tsSel + 1) % n; this.markTitle(); g.sound.play("uiSelect", 0.3); }
-      if ((k.has("enter") || k.has(" ")) && document.activeElement?.tagName !== "BUTTON") { g.sound.unlock(); this.go(this.el.tsMenu.children[this.tsSel].dataset.go); }
-      if (k.has("?") || k.has("/")) this.showRules(true);
+      if ((k.has("enter") || k.has(" ")) && document.activeElement?.tagName !== "BUTTON") { g.sound.unlock(); this.go(items[this.tsSel]?.dataset.go); }
+      return;
+    }
+    if (this.screen === "create") {
+      this.drawGenderPreviews(dt);
+      if (typing) return;
+      if (k.has("escape")) { this.showMenu("title"); return; }
+      if (k.has("arrowleft") || k.has("a") || k.has("arrowright") || k.has("d")) { this.csGender = this.csGender === "m" ? "f" : "m"; this.markGender(); g.sound.play("uiSelect", 0.3); }
+      if (k.has("enter") && document.activeElement?.tagName !== "BUTTON") this.createDone();
       return;
     }
     if (this.screen === "story") {
       const n = CHAPTERS.length;
-      if (k.has("escape")) { this.showMenu("title"); return; }
-      if (up) { this.chSel = (this.chSel + n - 1) % n; this.renderChapters(); }
-      if (down) { this.chSel = (this.chSel + 1) % n; this.renderChapters(); }
-      const ch = CHAPTERS[this.chSel];
-      if (k.has("enter") && !ch.locked && document.activeElement?.tagName !== "BUTTON") g.startStory(ch.id, !!loadStorySave(ch.id));
-      if (k.has("n") && !ch.locked) g.startStory(ch.id, false);
+      if (k.has("escape")) { if (this.chConfirm) { this.chConfirm = null; this.renderChapters(); } else this.showMenu("title"); return; }
+      if (up) { this.chConfirm = null; this.chSel = (this.chSel + n - 1) % n; this.renderChapters(); }
+      if (down) { this.chConfirm = null; this.chSel = (this.chSel + 1) % n; this.renderChapters(); }
+      if ((k.has("enter") || k.has("e") || k.has(" ")) && document.activeElement?.id !== "ss-back" && !document.activeElement?.closest?.(".ss-confirm")) {
+        if (this.chConfirm) this.pickChapter(this.chConfirm.i, true); else this.pickChapter(this.chSel);
+      }
       return;
     }
     // GIẢI TRÍ: mũi tên chọn nhân vật trong lưới · Enter mở Cổng Xuất Kích · Esc về màn hình chính
@@ -4301,11 +4466,91 @@ class MenuUI {
   /** Chọn mục ở màn hình chính */
   go(where) {
     const g = this.game;
+    if (!where) return;
+    this.tsLast = where;   // quay lại màn hình chính: con trỏ vẫn ở mục vừa chọn
     g.sound.play("uiSelect", 0.5);
     if (where === "rules") return this.showRules(true);
+    if (where === "continue") return g.continueStory();
+    if (where === "new") return this.showMenu("create");
+    if (where === "chapters") { document.activeElement?.blur?.(); this.chConfirm = null; return this.showMenu("story"); }
     this.showMenu(where);
   }
-  markTitle() { [...this.el.tsMenu.children].forEach((b, i) => { b.classList.toggle("on", i === this.tsSel); if (i === this.tsSel && this.screen === "title" && document.activeElement?.classList.contains("ts-item")) b.focus({ preventScroll: true }); }); }
+  /** Các mục đang hiện ở màn hình chính */
+  tsItems() { return [...this.el.tsMenu.children].filter((b) => !b.classList.contains("hidden")); }
+  markTitle() { this.tsItems().forEach((b, i) => { b.classList.toggle("on", i === this.tsSel); if (i === this.tsSel && this.screen === "title" && document.activeElement?.classList.contains("ts-item")) b.focus({ preventScroll: true }); }); }
+  /** Cập nhật màn hình chính theo hồ sơ đã lưu */
+  refreshTitle() {
+    const p = loadProfile(), sv = loadSave(), e = this.el;
+    const show = (go, on) => e.tsMenu.querySelector(`[data-go="${go}"]`).classList.toggle("hidden", !on);
+    show("continue", !!p);
+    show("chapters", !!p && (UNLOCK_ALL_CHAPTERS || Object.keys(p.done ?? {}).length > 0));
+    const ch = p && CHAPTERS.find((c) => c.id === (sv?.chapter ?? p.chapter));
+    e.tsSave.textContent = p ? `${p.name} · ${ch ? `Chương ${ch.no}: ${ch.title}` : ""}` : "";
+    const want = this.tsLast === "new" && p ? "continue" : this.tsLast;   // vừa chơi xong một ván mới: trỏ vào Tiếp tục
+    const items = this.tsItems(), last = items.findIndex((b) => b.dataset.go === want);
+    this.tsSel = last >= 0 ? last : 0;
+    this.markTitle();
+  }
+
+  // ---------------- TẠO NHÂN VẬT ----------------
+  markGender() { [...this.el.csGender.children].forEach((b) => b.classList.toggle("on", b.dataset.g === this.csGender)); }
+  drawGenderPreviews(dt = 0) {
+    this.csT = (this.csT ?? 0) + dt;
+    for (const b of this.el.csGender.children) {
+      const S = ACTOR_SPRITES.get(HERO_IDS[b.dataset.g]), cv = b.querySelector("canvas"), g = cv.getContext("2d");
+      if (!S) continue;
+      b.anim ??= S.controller();
+      b.anim.set(b.dataset.g === this.csGender ? "run" : "idle");
+      b.anim.update(dt);
+      g.clearRect(0, 0, cv.width, cv.height);
+      g.imageSmoothingEnabled = false;
+      S.sheet.draw(g, b.anim.col, b.anim.row, 24, 47, false);
+    }
+  }
+  createDone() {
+    const name = this.el.csName.value.trim();
+    if (!name) { this.el.csName.focus(); this.el.csName.classList.add("bad"); setTimeout(() => this.el.csName.classList.remove("bad"), 600); return; }
+    this.el.csName.blur();
+    this.game.newStory(name, this.csGender);
+  }
+
+  // ---------------- CHỌN CHƯƠNG ----------------
+  /** Chương chơi được: đã xong, hoặc là chương đang tới */
+  chapterOpen(ch, p = loadProfile()) { return !!p && (UNLOCK_ALL_CHAPTERS || (!ch.locked && (!!p.done?.[ch.id] || p.chapter === ch.id || !!p.Gat?.[ch.id]))); }
+  renderChapters() {
+    const p = loadProfile(), list = this.el.chapterList;
+    list.innerHTML = "";
+    CHAPTERS.forEach((ch, i) => {
+      const open = this.chapterOpen(ch, p), li = document.createElement("li");
+      li.className = `chapter${open ? "" : " locked"}${i === this.chSel ? " on" : ""}`;
+      li.innerHTML = `<span class="ch-no">${ch.no}</span><span class="ch-name">${open ? ch.title : "? ? ?"}</span><span class="ch-state">${p?.done?.[ch.id] ? "đã qua" : p?.chapter === ch.id ? "đang chơi" : open ? "mở để thử" : ""}</span>`;
+      // rê chuột chỉ đổi dòng đang trỏ, KHÔNG hủy hộp xác nhận (danh sách vẽ lại sau mỗi lần bấm sẽ kích hoạt lại sự kiện này)
+      li.addEventListener("pointerenter", () => { if (this.chSel !== i) { this.chSel = i; [...list.children].forEach((x, j) => x.classList.toggle("on", j === i)); } });
+      li.addEventListener("click", () => { this.chSel = i; this.pickChapter(i); });
+      list.appendChild(li);
+    });
+    const c = this.el.ssConfirm;
+    c.classList.toggle("hidden", !this.chConfirm);
+    if (this.chConfirm) {
+      const i = this.chConfirm.i;
+      const p2 = loadProfile(), fresh = !p2?.done?.[CHAPTERS[i].id] && p2?.chapter !== CHAPTERS[i].id;
+      c.innerHTML = `<span>${fresh ? `Vào thử chương ${CHAPTERS[i].no}? Chỗ đang chơi sẽ chuyển sang chương này.` : `Chơi lại từ chương ${CHAPTERS[i].no}? Tiến trình các chương sau sẽ phải chơi lại.`}</span><span class="ss-yn"><button type="button" class="on" data-a="yes">${fresh ? "Vào chơi" : "Chơi lại"}</button><button type="button" data-a="no">Thôi</button></span>`;
+      c.querySelector('[data-a="yes"]').addEventListener("click", (ev) => { ev.stopPropagation(); this.pickChapter(i, true); });
+      c.querySelector('[data-a="no"]').addEventListener("click", (ev) => { ev.stopPropagation(); this.chConfirm = null; this.renderChapters(); });
+    }
+  }
+  pickChapter(i, sure = false) {
+    const ch = CHAPTERS[i], p = loadProfile();
+    if (!this.chapterOpen(ch, p)) { this.game.sound.play("uiSelect", 0.2); return; }
+    const later = CHAPTERS.slice(i + 1).some((c) => p.done?.[c.id]) || p.chapter !== ch.id;
+    if (later && !sure) { this.chConfirm = { i }; this.game.sound.play("uiSelect", 0.4); this.renderChapters(); return; }
+    this.chConfirm = null;
+    p.chapter = ch.id;
+    p.G = clone(p.Gat?.[ch.id] ?? p.G);
+    saveProfile(p);
+    clearSave();
+    this.game.startChapter(ch.id);
+  }
   /** Vẽ cảnh nền menu lên canvas (thay cho căn phòng sảnh chờ cũ) */
   drawMenuScene(c) {
     const fun = this.screen === "fun" && !this.panel;
@@ -4315,23 +4560,6 @@ class MenuUI {
   setPreview(i) {
     const S = ACTOR_SPRITES.get(CHARACTERS[i].id);
     this.preview = S ? { sprite: S, anim: S.controller() } : null;
-  }
-
-  /** Danh sách chương */
-  renderChapters() {
-    const done = storyDone(), list = this.el.chapterList;
-    list.innerHTML = "";
-    CHAPTERS.forEach((ch, i) => {
-      const sv = ch.locked ? null : loadStorySave(ch.id), li = document.createElement("li");
-      li.className = `chapter${ch.locked ? " locked" : ""}${i === this.chSel ? " on" : ""}`;
-      const st = ch.locked ? "Sắp ra mắt" : done[ch.id] ? "Đã hoàn thành" : sv ? `Đang chơi · lưu lúc ${new Date(sv.savedAt).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}` : "Chưa chơi";
-      li.innerHTML = `<div class="ch-no">CHƯƠNG<b>${ch.no}</b></div><div class="ch-body"><h3>${ch.title}${ch.sample ? ' <span class="ch-tag">bản mẫu</span>' : ""}</h3><p>${ch.teaser ?? ""}</p><small class="ch-state">${st}</small></div>
-        <div class="ch-btns">${ch.locked ? "" : `${sv ? '<button type="button" class="btn-start" data-a="cont">CHƠI TIẾP<small>Enter</small></button>' : ""}<button type="button" class="${sv ? "btn-secondary" : "btn-start"}" data-a="new">${sv ? "CHƠI LẠI TỪ ĐẦU<small>N</small>" : "BẮT ĐẦU<small>Enter</small>"}</button>`}</div>`;
-      li.addEventListener("pointerenter", () => { if (this.chSel !== i) { this.chSel = i; [...list.children].forEach((x, j) => x.classList.toggle("on", j === i)); } });
-      li.querySelector('[data-a="cont"]')?.addEventListener("click", () => this.game.startStory(ch.id, true));
-      li.querySelector('[data-a="new"]')?.addEventListener("click", () => this.game.startStory(ch.id, false));
-      list.appendChild(li);
-    });
   }
 
   /** Lưới chọn nhân vật (Giải Trí): chia nhóm Sinh Viên · Bạn Cùng Lớp · Anh Hùng Giả Tưởng */
@@ -4383,14 +4611,22 @@ class MenuUI {
     this.closePanels();
     e.titleScreen.classList.toggle("hidden", screen !== "title");
     e.storyScreen.classList.toggle("hidden", screen !== "story");
+    e.createScreen.classList.toggle("hidden", screen !== "create");
     e.menu.classList.toggle("hidden", screen !== "fun");
     if (screen === "title") {
-      this.markTitle();
-      const ch = CHAPTERS[0], sv = loadStorySave(ch.id);
-      e.tsStorySub.textContent = `Chương ${ch.no} · ${ch.title}${sv ? " · đang chơi dở" : ""}`;
+      this.refreshTitle();
       e.tsVer.textContent = String(window.GAME_VERSION ?? "").split("-")[0];
     } else if (screen === "story") {
+      const p = loadProfile();
+      this.chConfirm = null;
+      this.chSel = Math.max(0, CHAPTERS.findIndex((c) => c.id === p?.chapter));
       this.renderChapters();
+    } else if (screen === "create") {
+      e.csName.value = "";
+      e.csWarn.classList.toggle("hidden", !loadProfile());
+      this.markGender();
+      this.drawGenderPreviews(0);
+      if (!TOUCH) setTimeout(() => e.csName.focus({ preventScroll: true }), 50);
     } else {
       this.updateQuick();
       this.showInfo(this.game.charIndex, false);
@@ -4544,6 +4780,7 @@ class MenuUI {
     this.el.menu.classList.add("hidden");
     this.el.titleScreen.classList.add("hidden");
     this.el.storyScreen.classList.add("hidden");
+    this.el.createScreen.classList.add("hidden");
     this.el.cabin.classList.add("hidden");
     this.el.xresult.classList.add("hidden");
     this.el.rules.classList.add("hidden");
@@ -4660,7 +4897,8 @@ async function main() {
     const dt = Math.max(0, Math.min(real, 1 / 30));   // deltaTime (giới hạn để tab bị treo không làm nhân vật "dịch chuyển"; không bao giờ âm)
     last = now;
     tickFps(real);
-    game.update(dt);
+    const st = game.story;   // cốt truyện: quay chậm (lệnh slow / có người gục giữa trận), tính theo thời gian thật
+    if (st?.slowT > 0) { st.slowT -= dt; game.update(dt * (st.slowK ?? 0.35)); } else game.update(dt);
     game.draw();
     input.pressed.clear();
     requestAnimationFrame(frame);

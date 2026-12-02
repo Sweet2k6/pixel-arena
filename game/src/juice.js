@@ -411,3 +411,78 @@ export function drawRise(c, x, y, k, h, walker, drawFn, seed = 0) {
     c.restore();
   }
 }
+
+/**
+ * Vẽ nhân vật theo TƯ THẾ (cốt truyện): "lie" nằm trên sàn · "sit" ngồi bệt / ngồi co gối.
+ * k: 0 = đứng thẳng, 1 = đúng tư thế (ở giữa là đang ngồi xuống / đứng dậy)
+ */
+export function drawPosed(c, sheet, col, row, x, y, flip, pose, k) {
+  if (!pose || k <= 0) { sheet.draw(c, col, row, x, y, flip); return; }
+  const X = Math.round(x), Y = Math.round(y);
+  if (pose === "lie") {
+    const e = k * k * (3 - 2 * k);
+    c.save(); c.translate(X, Y); c.rotate((flip ? 1 : -1) * (Math.PI / 2) * e);
+    sheet.draw(c, col, row, 0, 8 * e, flip);
+    c.restore();
+    return;
+  }
+  // ngồi: hạ thân xuống, phần chân bị che dưới đường sàn
+  const drop = Math.round(10 * k);
+  c.save(); c.beginPath(); c.rect(X - 48, Y - 96, 96, 96 + 1); c.clip();
+  sheet.draw(c, col, row, X, Y + drop, flip);
+  c.restore();
+  c.fillStyle = "rgba(0,0,0,0.25)"; c.fillRect(X - 6, Y - 1, 12, 2);
+}
+
+// ---------------------------------------------------------------- BĂNG QUẤN ĐẦU (cốt truyện)
+// Dựng sẵn từng khung hình có dải băng trắng quấn ngang trán: tìm đỉnh đầu của chính khung đó (đầu nhún lên xuống
+// theo nhịp chạy thì băng nhún theo), tô 2 hàng điểm ảnh của đầu thành màu vải (quấn sát đầu, không thòi đuôi ra ngoài),
+// một vệt máu thấm phía trước. Trả về đối tượng có .draw() y hệt SpriteSheet nên dùng được với drawPosed.
+const BANDAGE = new WeakMap();
+const BANDAGE_COL = { cloth: [239, 233, 220], shade: [201, 193, 178], edge: [170, 162, 148], blood: [158, 30, 40], blood2: [112, 22, 30] };
+function buildBandageFrame(sheet, col, row) {
+  const fw = sheet.frameW, fh = sheet.frameH;
+  const cv = document.createElement("canvas");
+  cv.width = fw; cv.height = fh;
+  const g = cv.getContext("2d");
+  g.drawImage(sheet.image, sheet.sx[col], sheet.sy[row], fw, fh, 0, 0, fw, fh);
+  let img;
+  try { img = g.getImageData(0, 0, fw, fh); } catch { return null; }
+  const d = img.data, A = (x, y) => d[(y * fw + x) * 4 + 3] > 100;
+  // đỉnh đầu: hàng đầu tiên có ≥ 3 điểm ảnh
+  let top = -1;
+  for (let y = 0; y < fh && top < 0; y++) { let k = 0; for (let x = 0; x < fw; x++) if (A(x, y)) k++; if (k >= 3) top = y; }
+  if (top < 0 || top > fh * 0.6) return null;
+  const y0 = top + 4;
+  const span = (y) => { let l = -1, r = -1; for (let x = 0; x < fw; x++) if (A(x, y)) { if (l < 0) l = x; r = x; } return [l, r]; };
+  const [l0, r0] = span(y0), [l1, r1] = span(y0 + 1);
+  if (l0 < 0 || r0 - l0 < 6) return null;
+  const put = (x, y, c) => { const i = (y * fw + x) * 4; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255; };
+  for (let x = l0; x <= r0; x++) if (A(x, y0)) put(x, y0, x === l0 || x === r0 ? BANDAGE_COL.shade : BANDAGE_COL.cloth);
+  for (let x = l1; x <= r1; x++) if (A(x, y0 + 1)) put(x, y0 + 1, x === l1 || x === r1 ? BANDAGE_COL.edge : BANDAGE_COL.shade);
+  // vệt máu thấm ra phía trước trán (khung hình quay sang phải: phía trước là bên phải)
+  put(r0 - 3, y0, BANDAGE_COL.blood); put(r0 - 2, y0, BANDAGE_COL.blood); put(r1 - 2, y0 + 1, BANDAGE_COL.blood2);
+  g.putImageData(img, 0, 0);
+  return cv;
+}
+export function bandaged(sheet) {
+  let b = BANDAGE.get(sheet);
+  if (b) return b;
+  const frames = new Map();
+  b = {
+    frameW: sheet.frameW, frameH: sheet.frameH, anchorX: sheet.anchorX, anchorY: sheet.anchorY, offsetX: sheet.offsetX, offsetY: sheet.offsetY,
+    draw(ctx, col, row, x, y, flipX = false, scale = 1) {
+      const key = row * 1000 + col;
+      let cv = frames.get(key);
+      if (cv === undefined) { cv = typeof document !== "undefined" ? buildBandageFrame(sheet, col, row) : null; frames.set(key, cv); }
+      if (!cv) { sheet.draw(ctx, col, row, x, y, flipX, scale); return; }
+      const fw = sheet.frameW, fh = sheet.frameH, ax = sheet.anchorX + sheet.offsetX, ay = sheet.anchorY + sheet.offsetY;
+      if (!flipX) { ctx.drawImage(cv, 0, 0, fw, fh, Math.round(x - ax * scale), Math.round(y - ay * scale), Math.round(fw * scale), Math.round(fh * scale)); return; }
+      ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.scale(-1, 1);
+      ctx.drawImage(cv, 0, 0, fw, fh, Math.round(-ax * scale), Math.round(-ay * scale), Math.round(fw * scale), Math.round(fh * scale));
+      ctx.restore();
+    },
+  };
+  BANDAGE.set(sheet, b);
+  return b;
+}

@@ -99,9 +99,9 @@ export const EFFECTS = {
   explosionSmall:{ src: "assets/images/fx/explosion-small.png",pixelfx: fxExplosion, options: { size: 0.45 }, bake: { fps: 20, maxTime: 1.6 }, play: { priority: 3 } },
   plasma:        { src: "assets/images/fx/plasma.png",         pixelfx: fxPlasma, bake: { fps: 20 }, play: { priority: 3 } },
   iceShatter:    { src: "assets/images/fx/ice-shatter.png",    pixelfx: fxIceShatter, bake: { fps: 24, maxTime: 1.6 }, play: { rotate: true, priority: 3 } },
-  // --- Đòn đánh thường Bạch Ngưng Băng: cụm gai băng mọc lên dọc đường băng (pixelfx ice/ice-spikes, rút ngắn tầm) ---
+  // --- Đòn đánh thường Thanh Xuân: cụm gai băng mọc lên dọc đường băng (pixelfx ice/ice-spikes, rút ngắn tầm) ---
   iceSpikes:     { src: "assets/images/fx/ice-spikes.png",     pixelfx: fxIceSpikes, options: { reach: 64, height: 48 }, bake: { fps: 20, maxTime: 1.2, variants: 2 }, play: { priority: 1 } },
-  // --- Tuyệt chiêu Ngại Ngùng (Bạch Ngưng Băng): băng + sét ---
+  // --- Tuyệt chiêu Ngại Ngùng (Thanh Xuân): băng + sét ---
   frostNova:     { src: "assets/images/fx/frost-nova.png",     pixelfx: fxFrostNova, bake: { fps: 18, maxTime: 1.3 }, play: { priority: 3 } },
   lightning:     { src: "assets/images/fx/lightning.png",      pixelfx: fxLightning, bake: { fps: 18, maxTime: 0.75, variants: 2 }, play: { priority: 3 } },
   zap:           { src: "assets/images/fx/zap.png",            pixelfx: fxZap, bake: { fps: 24 }, play: { priority: 2 } },
@@ -137,7 +137,7 @@ export const EFFECTS = {
 //  NHÂN VẬT & QUÁI (AnimationController)
 //    kind "chibi"   — nhân vật đầu to kiểu Soul Knight vẽ bằng code (src/chibi.js): 3 hàng idle / run / skill
 //    kind "human"   — người tỉ lệ thật vẽ bằng code (src/human.js) — nhóm SINH VIÊN (khối `human` trong students.js)
-//    kind "sheet"   — SPRITESHEET CỦA BẠN (khối `spritesheet` trong characters.js, ví dụ Bạch Ngưng Băng)
+//    kind "sheet"   — SPRITESHEET CỦA BẠN (khối `spritesheet` trong characters.js, ví dụ Thanh Xuân)
 //    kind "critter" — quái pixelfx lặp (Slime, Dơi, Ma): 1 hàng "move"
 //    kind "hero"    — người pixel cao gầy kiểu cũ (bộ xương pixelfx), vẫn dùng được nếu muốn
 //
@@ -165,6 +165,14 @@ LOOKS.zRunner  = { head: "zombie", skin: "#7e9680", hair: "#1e1a18", eyes: "#ff5
 LOOKS.zBloater = { head: "zombie", skin: "#b8b060", hair: "#4a4228", eyes: "#9cff4a", arms: "reach", armSkin: true, outfit: "#5a6a3a", outfit2: "#4a5a30", pants: "#4a4a34", shoes: "#2a2618", belly: "#6cd040" };
 /** Zombie Đột Biến (Boss): da tím-xanh, u bướu */
 LOOKS.zBoss    = { head: "zombie", skin: "#5a6aa8", hair: "#1c1430", eyes: "#ffe04a", arms: "reach", armSkin: true, outfit: "#3a2a5a", outfit2: "#4a3a7a", pants: "#241a3a", shoes: "#14101e", belly: "#8a46c8", chest: "#46e0a0" };
+
+// ---------------- CỐT TRUYỆN "Sĩ Số 33" ----------------
+/** Thầy Tuấn sau khi bị cắn: sơ mi xanh nhạt, quần tây — kẻ đuổi theo */
+LOOKS.zTeacher = { head: "zombie", skin: "#8a9a86", hair: "#4a4640", eyes: "#ff2a2a", arms: "reach", armSkin: true, outfit: "#9cb4d0", outfit2: "#86a0bc", pants: "#2a2a30", shoes: "#1a1a1e", belt: "#1e1a18", chest: "#7a2a2a" };
+/** Thể Băng (thứ từng là Tiểu Tuyết): da trắng xanh, tóc trắng, áo bệnh nhân */
+LOOKS.zIce     = { head: "zombie", skin: "#c8e4ee", hair: "#e8f4fa", eyes: "#7cf0ff", arms: "reach", armSkin: true, outfit: "#e4ecf0", outfit2: "#c8d6de", pants: "#d0dce2", shoes: "#a8c0cc", chest: "#8ad8f0" };
+/** Người Gác Sổ: áo tối, ngực đỏ, da xám */
+LOOKS.zKeeper  = { head: "zombie", skin: "#6a7480", hair: "#14121a", eyes: "#ff2a2a", arms: "reach", armSkin: true, outfit: "#24242e", outfit2: "#2e2e3a", pants: "#18181e", shoes: "#0e0e12", belly: "#6a1a24", chest: "#c01a2a" };
 
 export const ACTORS = {
   // các nhân vật chơi được (ngoại hình chibi lấy từ khối `chibi` trong characters.js)
@@ -199,6 +207,9 @@ export const ACTORS = {
   zBloater: { kind: "chibi", src: "assets/images/actors/zombie-bloater.png", look: LOOKS.zBloater },
   // >>> ẢNH ZOMBIE: thay file PNG này bằng spritesheet của bạn (3 hàng idle/run/skill, ô 40x44, chân ở (20,42)) — xóa file thì game tự vẽ lại
   zBoss:    { kind: "chibi", src: "assets/images/actors/zombie-boss.png",    look: LOOKS.zBoss },
+  zTeacher: { kind: "chibi", src: "assets/images/actors/zombie-teacher.png", look: LOOKS.zTeacher },
+  zIce:     { kind: "chibi", src: "assets/images/actors/zombie-ice.png",     look: LOOKS.zIce },
+  zKeeper:  { kind: "chibi", src: "assets/images/actors/zombie-keeper.png",  look: LOOKS.zKeeper },
   // vong linh của Tử Linh Sư
   spirit:    { kind: "critter", src: "assets/images/actors/spirit.png",     pixelfx: fxWisp,    options: { hover: 6, palette: NECRO }, bake: { fps: 16 } },
 };

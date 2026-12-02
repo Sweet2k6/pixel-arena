@@ -1,8 +1,104 @@
-# ⚔️ Pixel Arena
+# Sĩ Số 33 (Pixel Arena)
 
 Game đấu trường sinh tồn pixel art 2D (HTML5 Canvas + JavaScript thuần), giao diện 100% tiếng Việt.
 
 **▶ Chơi ngay:** https://sweet2k6.github.io/pixel-arena/
+
+## Bản 9.0.2 — sửa lỗi dấu tiếng Việt
+- Chữ có chân (màn "Trước đó...", giấy tờ, tiêu đề chương, màn kết) trên Windows bị tách dấu ("tâ`ng", "xuô´ng") vì phông Georgia thiếu chữ tiếng Việt. Đổi sang Times New Roman / Noto Serif / Cambria — đủ dấu.
+
+## Bản 9.0.1 — chương 2 làm lại, bỏ nhãn vai trò
+- **Khung thoại:** bỏ dòng mô tả nhỏ cạnh tên (kiểu "Bộ não của nhóm").
+- **Bỏ các tên nhóm tự đặt** khỏi lời thoại ("Boy phố", "Anh em đoàn kết", "Hội học giỏi"...): giờ gọi theo người dẫn đầu (đám Tấn Đô, Duy với mấy đứa...).
+- **Chương 2 — giờ giải lao sôi động:** cả lớp xôn xao, từng cặp quay sang nói chuyện qua lại, có người cười nhún vai (lệnh mới `chatter`).
+- **Chương 2 — thầy Tuấn:** cả lớp im bặt quay ra cửa, thầy bước tới hỏi, cửa bật tung, máy quay lia tới, quay chậm lúc bị cắn.
+- **Chương 2 — sau khi chọn góc nhìn:**
+  - Cả lớp vẫn còn trong phòng: người núp sau bàn, người đứng chết trân, đèn chập chờn.
+  - Minh Thật quỳ bên thầy gọi cấp cứu, thầy co giật rồi ngồi dậy vồ lấy cậu ấy.
+  - Thêm 4 zombie ký túc xá tràn vào, cả lớp chia **4 ngả** chạy ra cửa, mỗi nhóm hét hướng của mình (thư viện, nhà thi đấu, nhà xe, phòng máy tầng 3).
+  - Ra hành lang thấy tận mắt người lên lầu, người chạy xuống cầu thang.
+- **Chương 2 — làm rõ Văn Vĩnh và Công Nguyên:** thấy Văn Vĩnh dừng lại, đòi quay về lấy điện thoại, lách vào lớp, rồi tiếng hét và tiếng chuông điện thoại reo mãi. Thấy Công Nguyên đập cửa nhà vệ sinh van xin, bên trong không ai mở, zombie tới từ phía sau.
+- **Chương 1:** xác bác bảo vệ được vẽ ra (đồng phục, mũ rơi, vũng máu), cây đèn pin văng cạnh tay vẫn còn sáng.
+- **Đi cùng nhóm:** người đi cùng không còn "giành" nút E — gần cửa / đồ vật thì luôn ưu tiên mở cửa, nhặt đồ; lời nhắc [E] nổi trên câu nói của bạn bè.
+- Lệnh mới cho người viết chương: `flee` (cả nhóm chạy tới 1 chỗ rồi khuất), `shout` (1 câu ngắn trên đầu), `chatter`, `zWalk` (zombie lững thững tới 1 chỗ). Đồ vật có `corpse: "guard"` thì vẽ xác người.
+
+## Bản 9.0.0 — hiệu ứng cao cấp, lửa nòng thật, nhân vật chính mới, cốt truyện dễ theo dõi
+- **Lửa đầu nòng thật:** mỗi phát chớp 2 khung hình, tia lửa hình sao khác nhau, chỉ **soi sáng một vùng quanh nòng súng** (không còn chớp trắng cả màn hình). Có khói súng bay lên, tàn lửa văng ra. Súng của bạn bè cũng vậy. Chỉnh trong `game/src/story/premiumFx.js` → `PFX`.
+- **Hình ảnh cao cấp (cốt truyện):**
+  - Chỗ thật sáng tỏa quầng mềm (bloom): đèn, lửa nòng, vệt đạn, cửa sổ lúc sét.
+  - Màu kiểu điện ảnh: bóng tối ngả xanh lạnh, ánh sáng ấm.
+  - Vệt sáng xiên từ cửa sổ, bảng **LỐI THOÁT** xanh phát sáng trên lối cầu thang.
+  - Ngoài trời mưa có tia nước bắn và có sét.
+  - Trúng zombie tóe sương máu, trúng đầu tóe mạnh hơn.
+- **Âm thanh thật (cốt truyện):**
+  - Tiếng súng nhiều lớp thay cho tiếng 8-bit, có vang phòng và vỏ đạn rơi leng keng. Nạp đạn nghe lách cách.
+  - Tiếng trúng thịt, tiếng xác ngã, vung gậy nghe vút.
+  - Bước chân theo mặt sàn: gạch, gỗ, xi măng, cỏ, đường ướt.
+  - Mưa nghe hai bên trái phải, có nước nhỏ giọt.
+- **Khung hội thoại mới:**
+  - Chân dung nằm gọn trong khung, không còn chồi to ra ngoài. Ảnh được làm tối mép và ngả màu cho hợp không khí.
+  - Mỗi người nói có một màu riêng. Lần đầu một bạn lên tiếng trong chương thì có thêm vai trò nhỏ cạnh tên, để dễ nhận ra ai là ai.
+- **Nhân vật chính nam (pixel) làm lại:** tóc đen hai mái rẽ giữa, mắt sắc, vest đen mở cúc, sơ mi trắng, cà vạt sọc sẫm, dây chuyền bạc.
+  - Muốn có chân dung anime trong khung thoại: lưu ảnh 3×3 ô (9 biểu cảm, cùng thứ tự với các bạn khác, cỡ nào cũng được) vào `game/assets/images/faces/hero_m.png`, game tự dùng.
+- **Cốt truyện dễ theo dõi:**
+  - Đầu mỗi chương có màn **"Trước đó..."** tóm tắt chuyện đã qua; đọc lại được trong Túi đồ → *Chuyện đến giờ*. Sửa nội dung trong `game/story/chapters.js` → `RECAPS`.
+  - Ô **MỤC TIÊU** rõ hơn, nháy sáng khi có mục tiêu mới.
+  - Lúc yên ổn, chỗ chưa xem và người chưa nói chuyện ở gần có dấu gợi ý nhỏ.
+- **Bạn bè tự nhiên hơn:**
+  - Đi có tăng tốc và giảm tốc, không giật cục.
+  - Lên tiếng theo tình huống: lúc vào phòng mới (nhà vệ sinh, chỗ tối, ngoài mưa), lúc bạn hạ zombie hay bắn trúng đầu, lúc bạn máu thấp, lúc bạn nạp đạn giữa trận.
+- **Sửa:** đoạn cầm cự (vd *"Tỉnh táo"* ở thư viện) tự bỏ qua thời gian thừa khi đã hạ hết zombie và không còn đợt nào tràn vào.
+
+## Bản 8.2.0 — khuôn mặt anime, súng như thật, chương Kho Quân Khí
+- **Khuôn mặt anime trong khung thoại:** 33 bạn trong lớp, mỗi bạn 9 biểu cảm (bình thường, vui, tức giận, buồn, sợ, ngạc nhiên, ngượng, suy tư, tự tin), cắt từ thư mục `anime face/Bảng biểu cảm`. Từng câu thoại đã được chọn biểu cảm theo ngữ cảnh (bảng trong `game/story/faces.js`). Nhân vật chính vẫn giữ mặt pixel.
+  - Thay ảnh một bạn: sửa ảnh trong `anime face/Bảng biểu cảm`, rồi cắt lại thành `game/assets/images/faces/<id>.webp` (3×3 ô, mỗi ô 200px, cùng thứ tự).
+  - Đổi biểu cảm một câu: sửa trong `faces.js`, hoặc ghi thẳng trong chương: `["say", "nhu", "...", { face: "vui" }]`.
+- **Súng như ngoài đời (cốt truyện):** bắn trúng đầu là gục ngay; trúng người thì súng lục 2 phát, súng trường 1–2 phát. Súng lục phải nhả cò từng phát. Đạn bay rất nhanh thành một vệt sáng; mỗi phát lóe sáng, khung hình giật ngược, nòng hất lên (xả liên tục thì tản dần). Chỉnh trong `game/src/story/realGun.js`.
+- **Chương 8 mới — Kho Quân Khí** (04:41–04:50, file `chuong7b.js`): bãi xe ngầm đầy zombie, cả nhóm lên kho súng của trung đội lính Viện thuê canh trường. Hạ trưởng ca đã biến đổi lấy thẻ, đọc sổ giao ca lấy mã. Nhấc súng khỏi giá thì còi báo động gọi cả bầy dưới thang máy hàng lên: mọi người cầm AK, SCAR, lập phòng tuyến và đẩy lùi bầy zombie về tận thang máy. Chương cuối thành **Chương 9 — Bình Minh**, ai cũng có súng trường.
+- **Đức Tiến là lớp phó** (Đức Anh thành tổ trưởng, điểm danh thay khi Đức Tiến mất).
+- Sửa: zombie bị xô lọt vào tường thì được đặt lại ra chỗ trống; bước sang phòng qua cầu thang hai chiều không còn bị bật qua lại.
+
+## Bản 8.1.8 — zombie biết đi vòng, bạn bè vừa đi vừa bắn, màn hình tuyệt vọng
+- Zombie bị bàn ghế, kệ sách chắn thì tìm đường vòng qua, không còn đứng dí vào tường.
+- Người cầm súng vừa bắn vừa lách ngang, nhích lên lùi xuống, thỉnh thoảng khựng lại ngắm. Người cầm gậy lao vào hơi chếch, đánh xong lùi chéo ra.
+- Cảnh thư viện: màn hình rung liên tục, viền đỏ đập theo nhịp tim, mạnh dần khi phòng tuyến vỡ (lệnh `dread`). Bỏ đoạn thoại Áo Trắng dạt ra hai bên.
+- Cảnh Phong chết làm lại: những người còn sống dạt về góc phòng, chỉ Phong đứng gần Xuân; một con zombie không nghe lệnh lao vào Xuân, Phong chạy tới chắn, người áo trắng bắn hạ con zombie. Lệnh mới `huddle`, `sic`.
+
+## Bản 8.1.7 — cảnh thư viện 03:20 làm lại kiểu điện ảnh
+- **Áo Trắng là kẻ thả zombie:** họ bước vào, tách sang hai bên cửa, giơ một thiết bị phát tiếng rít tần số cao, và cả bầy ngoài sân ùa vào. Zombie không đụng tới họ, họ cũng không đánh zombie. Cuối cảnh, họ bấm thiết bị lần nữa: zombie khựng lại, lảo đảo, rồi quay đầu lê bước ra cửa sau.
+- **Zombie tràn kín nửa phòng** (khoảng 38 con, đợt đầu 9 con xô vào cùng lúc, quay chậm). Học sinh lập **phòng tuyến giữa thư viện**: người cầm gậy đứng hàng đầu, người cầm súng đứng sau, người tay không lùi ra cuối phòng. Hết đạn thì phòng tuyến gãy.
+- **Điện ảnh hơn:** khung đen trên dưới lúc diễn, máy quay lia tới cửa / tới người gục, quay chậm khi có người ngã.
+- **Hoạt ảnh:** súng giật lùi khi bắn, lửa đầu nòng, vỏ đạn văng, vệt vung gậy; người bị cắn ngã khuỵu thì chống tay lết lùi.
+- Zombie đang vồ một người bạn thì không cắn người chơi; số zombie người chơi hạ không tính các con bạn bè hạ.
+- Lệnh mới: `cine`, `cam`, `slow`, `recall`, `line`, `meCap`; `arm` có thêm `{ line: cột }`; `raid` có thêm `first`, `spread`.
+
+## Bản 8.1.6 — cùng nhau chiến đấu, băng quấn đầu
+- **Các bạn không còn đứng nhìn:** khi zombie tràn vào, khoảng 2/3 số người có vũ khí. Người cầm súng lùi giữ khoảng cách rồi bắn (có lúc trượt, hết băng thì nạp). Người cầm gậy hoặc ống sắt xông vào đánh, đẩy bật zombie ra. Người tay không lùi ra xa, bị dồn sát thì xô zombie ra. Đầu đêm (chương 1–3) chưa ai có súng.
+- **Zombie cắn cả người khác,** không chỉ nhắm vào bạn. Mỗi lúc chỉ tối đa 3 con xúm vào người chơi, số còn lại tản ra. Bạn bè bị cắn nhiều thì ngã khuỵu một lúc rồi gượng dậy. Chỉ ai kịch bản cho chết mới chết.
+- **Chương 6, thư viện 03:20:** khoảng 26 con tràn qua cửa sau theo từng đợt. Cả phòng cùng chống trả, có người gục ngay giữa trận. Rồi hết đạn, thêm một đợt nữa phá vỡ hàng phòng thủ, thuốc ngủ ngấm, và Đội Áo Trắng bắn hạ từng con.
+- Chương 5 (cổng trường) và chương 8 (hành lang B3, bãi xe ngầm, sân thượng) có thêm zombie kéo tới theo đợt, cả nhóm cùng giữ.
+- **Băng quấn đầu:** nhân vật chính có dải băng trắng quấn sát quanh trán, vệt máu thấm phía trước. Băng có từ lúc tỉnh dậy trong nhà kho, được tháo ra ở chương 3 khi Xuân xem vết thương, rồi quấn lại.
+- Lệnh mới cho người viết chương: `raid` (zombie tràn qua cửa theo đợt, có thể hẹn ai gục ở giây thứ mấy), `raidStop`, `arm`, `dry` (hết đạn), `safe` (cảnh hỗn chiến không làm người chơi mất máu), `killZombies` (người cầm súng lần lượt bắn hạ). Chỉnh trong `src/story/allies.js` → `ALLY`.
+
+## Bản 8.1 — nhân vật sống động, bối cảnh chi tiết, chữ dễ đọc
+- **Không còn đứng đờ:** lúc hội thoại thế giới vẫn sống — người nghe quay sang người nói, người nói nhún nhẹ, có dấu ▼ trên đầu người đang nói, máy quay nhích về phía người nói. Bong bóng cảm xúc (! ? … mồ hôi) tự hiện theo câu thoại.
+- **Lời dẫn điều khiển nhân vật:** "Xuân tháo băng trên đầu bạn" thì Xuân bước tới; "cả lớp quay sang nhìn bạn" thì mọi người quay sang; gật đầu, lắc đầu, cười, bật khóc, quay lưng… đều có động tác.
+- **Đi lại tự nhiên:** người mới bước vào từ cửa, người rời đi thì đi ra cửa hoặc mờ dần; tìm đường vòng qua bàn ghế; bạn đi cùng xếp rẻ quạt phía sau. Tư thế nằm / ngồi / đứng dậy (`pose`, `getUp`). Cảnh hoảng loạn (`panic`). Người sắp hóa zombie co giật trước.
+- **Bối cảnh:** tự trang trí theo loại phòng (bảng tin, đồng hồ, bình chữa cháy, biển thoát hiểm, ống nước tầng hầm, cặp sách, ghế đổ, vũng nước…); bụi trong đèn pin, thiêu thân, chuột, gợn mưa trên vũng nước, giọt nước trên kính.
+- **Chữ:** khung thoại và chữ trên màn hình to, sắc nét. Màn hình chính có **Cỡ chữ** và **Chữ hiện** (tốc độ).
+- **Bớt khựng:** hiệu ứng đứng hình khi trúng đòn trong cốt truyện giảm mạnh.
+- Lệnh mới cho người viết chương: `pose`, `getUp`, `emote`, `approach`, `npcLeave`, `allLeave`, `panic`, `walkTo`; tùy chọn `drop` (rơi từ trần), `pop` (hiện ngay, không bước vào), `mingle` (đi loanh quanh).
+
+## Bản 8.0 — SĨ SỐ 33: cốt truyện 8 chương · 3 kết thúc · đạn vệt sáng
+- **Tên game mới: Sĩ Số 33.** Màn hình chính: Tiếp tục · Trò chơi mới · Chọn chương · Giải trí · Hướng dẫn.
+- **Tạo nhân vật**: chọn nam hoặc nữ, tự đặt tên. Tên được gọi trong lời thoại và trên loa.
+- **8 chương**: Nhà Kho · Tiết Học Cuối · Sĩ Số · Tần Số · Cổng Trường · Bông Tuyết · Tầng Hầm B3 · Bình Minh. Tự lưu khi qua chương; chọn lại chương đã chơi.
+- **Chương 2**: chọn 1 trong 33 bạn để xem đêm đó qua mắt họ. Góc nhìn của Thanh Xuân mở sau khi phá đảo một lần.
+- **Thanh Xuân**: mật danh trong Viện là *Sương*. Lựa chọn của bạn với cô ấy quyết định kết thúc.
+- **3 kết thúc**: Tốt (bạn, Thanh Xuân, Minh Huy, Đặng Quyết cùng sống, đủ 4 ký ức) · Thường · Xấu (Một Mình hoặc Hi Sinh).
+- **Thầy Tuấn** đuổi theo ở chương 3–4, không hạ được, chỉ làm khựng lại.
+- **Súng bắn ra vệt sáng** bay rất nhanh thay cho viên đạn (cả ở Giải Trí). Chỉnh trong `src/weapons.js` → `TRACER`.
+- Giao diện viết lại kiểu game nhập vai cổ điển, bỏ biểu tượng cảm xúc; nút điện thoại ghi chữ rõ ràng. Đức Tiến là lớp phó.
 
 ## Bản 7.0 — CỐT TRUYỆN KINH DỊ theo chương · MÀN HÌNH CHÍNH MỚI · 22 bạn cùng lớp
 - **Màn hình chính mới** (tên game *Lớp Học Cuối Cùng*): trường đại học về đêm, mưa, sét, cửa sổ chập chờn, bóng zombie lê bước. Chọn **CỐT TRUYỆN** · **GIẢI TRÍ** · **HƯỚNG DẪN** (chuột hoặc phím ↑↓ Enter). Đổi tên game: thẻ `h1` trong `game/index.html`.
@@ -10,7 +106,7 @@ Game đấu trường sinh tồn pixel art 2D (HTML5 Canvas + JavaScript thuần
 - **CỐT TRUYỆN kiểu Nobihaza**: chơi theo chương, khám phá ngôi trường tối om bằng **đèn pin** (soi theo hướng chuột), sét lóe sáng qua cửa sổ, đèn trần chập chờn, zombie đứng rình trong bóng tối (chỉ thấy **mắt đỏ**) và lao tới khi thấy bạn / nghe tiếng súng. Cửa khóa + chìa khóa, tài liệu để đọc, bạn bè để nói chuyện, **hội thoại có chân dung** (chữ HTML sắc nét), lựa chọn, **túi đồ** (Tab / I / nút 🎒), băng gạc (F), **đạn hiếm**, **lưu game ở cuốn nhật ký**, màn *BẠN ĐÃ CHẾT* (tải lần lưu cuối), màn *HẾT CHƯƠNG*. Âm thanh tổng hợp: mưa, ù ù, tim đập khi zombie lại gần, sấm, cửa kẽo kẹt, hù dọa.
 - **Chương 1 (bản mẫu)** *Đêm Ở Giảng Đường*: 5 phòng (phòng học B.204, hành lang tầng 2, nhà vệ sinh nam, phòng Giáo Vụ, sảnh tầng 1) để chạy thử hệ thống — sẽ thay bằng kịch bản thật.
 - **Viết chương mới**: sao chép `game/story/chuong1.js` (đầu file có hướng dẫn đủ: vẽ phòng bằng chữ, cửa, vật phẩm, zombie, sự kiện, lời thoại), thêm vào `game/story/chapters.js` và `CODE_FILES` trong `index.html`.
-- **22 bạn cùng lớp** (nhân vật phụ, không ghi mã số sinh viên) trong `game/classmates.js`: dùng làm nhân vật phụ trong cốt truyện, chọn chơi được ở Giải Trí. Thêm 5 kiểu tóc chung (ngắn, rẽ ngôi lệch, rối, tóc dài, bob). Minh Huy và Bạch Ngưng Băng (Thanh Xuân) xếp vào nhóm nhân vật chính.
+- **22 bạn cùng lớp** (nhân vật phụ, không ghi mã số sinh viên) trong `game/classmates.js`: dùng làm nhân vật phụ trong cốt truyện, chọn chơi được ở Giải Trí. Thêm 5 kiểu tóc chung (ngắn, rẽ ngôi lệch, rối, tóc dài, bob). Minh Huy và Thanh Xuân xếp vào nhóm nhân vật chính.
 
 ## Bản 6.1 — NHÓM 9 SINH VIÊN (vẽ tỉ lệ người thật, không chibi)
 - **9 nhân vật mới**: Diệu Phong, Trung, Phương Duy, Đặng Quyết, Tấn Đô, Vĩnh Thịnh, Nhu, Lê Thịnh, Thiện Nhân — vẽ theo ảnh & mô tả: chiều cao thật (1m67 → 1m80), vóc dáng gầy / thường / béo, kính cận gọng mảnh, nốt ruồi, râu lún phún, khẩu trang, mũ lưỡi trai, ba lô trước ngực, túi đeo chéo, cặp xách ngang, tóc mái chéo / mái bằng / tóc dựng / cạo 2 bên / mì tôm / tóc buộc ngọn vàng / rẽ ngôi bết...
@@ -57,7 +153,7 @@ Game đấu trường sinh tồn pixel art 2D (HTML5 Canvas + JavaScript thuần
 - **Đạn theo loại** (`game/src/ammo.js`, chế độ Rút Quân): 8 loại đạn, thay băng chỉ lấy từ đạn dự trữ đúng loại; HUD hiện `trong băng | dự trữ` + vạch màu loại đạn, hết thì báo **HẾT ĐẠN**. Nhặt **hộp đạn** từ hòm tiếp tế, zombie (zombie to rơi nhiều), hoặc nhặt súng (kèm 1 băng). Chế độ Giải Trí vẫn vô hạn đạn.
 - **Kho Vũ Khí ảnh chi tiết (HD)**: M4A1, AKM, MP5A3, AWM, Remington 870, Glock 19, M249 dùng ảnh lớn cắt từ tấm ảnh súng của bạn (`game/assets/images/guns/hd/`); mọi thẻ có khung ảnh lớn. Trong trận vẫn dùng ảnh pixel nhỏ (ở 480x270 ảnh chi tiết bị nhòe).
 - **Phụ kiện súng — nền móng Xưởng Vũ Khí** (`game/src/attachments.js`): Ống Ngắm Toàn Ký, Kính Chấm Đỏ, Kính 4x, Nòng Giảm Thanh, Lưỡi Lê, Tay Cầm Trước, Băng Đạn Mở Rộng — có ảnh, ô gắn, chỉ số và hàm `applyAttachments()`; đang hiện xem trước ở Kho Vũ Khí.
-- **Cổng Xuất Kích**: 2 tab Rút Quân / Giải Trí **cùng 1 kích thước**, mỗi tab có 4 bước giới thiệu. Nhân vật Thanh Xuân đổi tên **Bạch Ngưng Băng**.
+- **Cổng Xuất Kích**: 2 tab Rút Quân / Giải Trí **cùng 1 kích thước**, mỗi tab có 4 bước giới thiệu. 
 - **Điện thoại**: chạm lần đầu ngay ở sảnh là bật **toàn màn hình + khóa ngang** (trước đây phải vào trận mới to ra).
 - **Xem trực tiếp khi sửa**: chạy `Chay_Game.bat` -> mỗi khi file `game/dev-live.txt` đổi, trang tự tải lại (đang trong trận thì đợi về sảnh). Chỉ chạy trên máy nhà (localhost), không ảnh hưởng bản GitHub.
 - Công cụ: `game/tools/remove_checker_bg.py` (tách nền ô caro GIẢ của ảnh AI), `game/tools/crop_hd_guns.py` (cắt súng/phụ kiện).
@@ -104,7 +200,7 @@ Lối chơi chính chuyển sang **Extraction Survival** (ván 5 / 7 / 10 phút)
 - **Bản đồ thứ 5 — Nghĩa Trang Ma Ám** (sương mù, bia mộ, bàn tay ma giữ chân).
 - **Bản đồ đẹp hơn:** sàn vẽ chi tiết theo từng biome (gạch vát cạnh, rêu, cỏ, xương, tuyết, phiến bazan...), đồ trang trí, đuốc và lò lửa, **ánh sáng động** (bóng tối + vùng sáng quanh nhân vật, đuốc, dung nham, đạn phép), thời tiết (bụi, đom đóm, tàn lửa, tuyết, sương mù), viền tối màn hình.
 - **Màn hình Luật Chơi** (nút "?" ở menu), kỷ lục riêng từng nhân vật, thống kê cuối trận đầy đủ hơn, xem thẻ đã chọn khi tạm dừng.
-- **Sửa lỗi & cân bằng:** Bạch Ngưng Băng không còn đóng băng quái vĩnh viễn (quái miễn nhiễm 1.2s sau khi tan băng), tuyệt chiêu Ngại Ngùng không còn xóa sổ Tinh Anh / Boss, gai băng không che nhân vật, Boss trâu hơn, nút tạm dừng trên điện thoại không đè chữ...
+- **Sửa lỗi & cân bằng:** Thanh Xuân không còn đóng băng quái vĩnh viễn (quái miễn nhiễm 1.2s sau khi tan băng), tuyệt chiêu Ngại Ngùng không còn xóa sổ Tinh Anh / Boss, gai băng không che nhân vật, Boss trâu hơn, nút tạm dừng trên điện thoại không đè chữ...
 - **Tối ưu:** lưới va chạm tĩnh cho tường/cột (đạn và quái chỉ xét ô lân cận), ảnh PNG nén còn ~một nửa dung lượng, ánh sáng dùng vết sáng vẽ sẵn (bấm **L** để tắt nếu máy yếu).
 
 ## Nhân vật
@@ -113,7 +209,7 @@ Lối chơi chính chuyển sang **Extraction Survival** (ván 5 / 7 / 10 phút)
 | Xạ Thủ | Súng Lục | Cuồng Nộ (x2 tốc bắn) | 8% chí mạng |
 | Võ Sư | Găng Sắt | Lướt Xung Kích | Bất tử lâu hơn khi bị đánh |
 | Pháp Sư Năng Lượng | Trượng cầu năng lượng | Bão Cầu 360° | Giáp hồi nhanh gấp rưỡi |
-| Bạch Ngưng Băng | Đường gai băng | Ngại Ngùng (băng + sét xóa quái thường) | Quái đóng băng nhận +20% sát thương |
+| Thanh Xuân | Đường gai băng | Ngại Ngùng (băng + sét xóa quái thường) | Quái đóng băng nhận +20% sát thương |
 | Minh Huy | Súng Trường Tập Bắn (tay run) | Hoảng Loạn Xả Đạn (40 viên tứ phía, 2.5s) | 15% né · lục hòm x2 · +1 hộp đạn/hòm |
 | Thánh Kỵ Sĩ | Búa Thánh (choáng) | Khiên Thánh Quang (bất tử 3s, hồi máu) | Lên cấp hồi 1 Máu |
 | Thợ Săn | Cung Săn (xuyên) | Mưa Tên | 12% chí mạng |
@@ -167,7 +263,7 @@ Lối chơi chính chuyển sang **Extraction Survival** (ván 5 / 7 / 10 phút)
 - **Tự chơi để kiểm tra:** `/game/#autoplay-<nhân vật>-<bản đồ>` (thêm `-god` bất tử, `-wave-5` bắt đầu từ đợt 5, `-diff-2` độ khó Ác Mộng).
 
 ### Thêm nhân vật từ spritesheet vẽ bằng AI (nền ô caro giả)
-`python game/tools/prepare_spritesheet.py anh_goc.png game/assets/images/actors/ten.png 40 4 8 4 --shy=0:3` (cần Pillow) — tự xóa nền ô caro, tách từng frame, thu nhỏ về cao 40px, căn chân. Rồi thêm khối `spritesheet` cho nhân vật trong `characters.js` (xem Bạch Ngưng Băng làm mẫu).
+`python game/tools/prepare_spritesheet.py anh_goc.png game/assets/images/actors/ten.png 40 4 8 4 --shy=0:3` (cần Pillow) — tự xóa nền ô caro, tách từng frame, thu nhỏ về cao 40px, căn chân. Rồi thêm khối `spritesheet` cho nhân vật trong `characters.js` (xem Thanh Xuân làm mẫu).
 
 ### Dùng spritesheet của bạn
 Mở **`game/fx-config.js`**, đổi `src` của hiệu ứng (hoặc nhân vật) sang ảnh của bạn rồi điền `cols`, `rows` (hoặc `frameW`, `frameH`), `fps`, `anchorX`, `anchorY`; lệch thì chỉnh `offsetX`, `offsetY`. Ảnh chia không đều sẽ có cảnh báo trong Console (F12).

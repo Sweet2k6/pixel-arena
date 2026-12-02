@@ -10,7 +10,7 @@
 //      muốn sửa dáng chạy: CHIBI_ANIMS bên dưới.
 // =====================================================================================
 
-export const CHIBI_FRAME = { w: 40, h: 44, ax: 20, ay: 42 };   // cùng cỡ ô với spritesheet Bạch Ngưng Băng
+export const CHIBI_FRAME = { w: 40, h: 44, ax: 20, ay: 42 };   // cùng cỡ ô với spritesheet Thanh Xuân
 
 /** Đổi "#rrggbb" -> [r, g, b] ; làm sáng / tối */
 const rgb = (h) => { const v = parseInt(h.slice(1, 7), 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; };

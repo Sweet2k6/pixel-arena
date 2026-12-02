@@ -876,6 +876,13 @@ const pulseOf = (age) => (Math.sin(age * 26) > 0 ? 1 : 0);
 // =====================================================================================
 //  ĐẠN CỦA NGƯỜI CHƠI
 // =====================================================================================
+/**
+ * >>> ĐẠN VỆT SÁNG (súng thật): bay rất nhanh, chỉ thấy một vệt sáng ngắn, không vẽ viên đạn.
+ *   speedMul: nhân tốc độ bay (tầm bắn giữ nguyên) · len: độ dài vệt (px) · pellet: vệt đạn chì hoa cải
+ *   Va chạm quét theo đoạn thẳng (không bay xuyên tường / xuyên quái dù nhanh).
+ */
+export const TRACER = { speedMul: 2.6, maxSpeed: 1500, len: 24, pelletLen: 12, step: 6 };
+
 export class Bullet {
   /**
    * Lấy 1 viên đạn từ Object Pool. opts: { speed, damage, radius, color, style, life, knock, bounces, explosive:{radius,damage},
@@ -922,6 +929,17 @@ export class Bullet {
       const b = (this.boomerang = this.ownBoom ??= {});
       b.range = opts.boomerang; b.sx = x; b.sy = y; b.back = false; b.speed = opts.speed;
     } else this.boomerang = null;
+    // súng thật (đạn thường / đạn chì): thành ĐẠN VỆT SÁNG
+    const st = this.style, spr = this.sprite;
+    this.tracer = !this.explosive && !this.arc && !this.homing && !this.boomerang && !this.cloud && !this.accel &&
+      (st === "bullet" || st === "pellet" || (st === "gun" && (!spr || spr === "bullet" || spr === "pellet")));
+    if (this.tracer) {
+      const k = this.speed >= 1300 ? 1 : Math.min(TRACER.speedMul, TRACER.maxSpeed / Math.max(1, this.speed));   // đạn đã đủ nhanh (súng thật trong cốt truyện) thì giữ nguyên
+      this.speed *= k; this.maxSpeed = this.speed; this.vx *= k; this.vy *= k; this.life /= k;
+      this.pelletTr = st === "pellet" || spr === "pellet";
+    }
+    this.sx = x; this.sy = y;   // vị trí đầu khung hình (va chạm quét)
+    this.dist = 0;
     this.age = 0;
     this.dead = false;
     return this;
@@ -1013,6 +1031,7 @@ export class Bullet {
       this.vx = Math.cos(this.angle) * this.speed; this.vy = Math.sin(this.angle) * this.speed;
     }
     if (this.dead) return;
+    if (this.tracer) { this.updateTracer(dt, game); return; }
     if (this.pull) game.pullEnemies?.(this.x, this.y, this.pull, dt);
     if (this.grow) this.radius = Math.min(this.radius + this.grow * dt, 16);
     const px = this.x, py = this.y;
@@ -1028,6 +1047,32 @@ export class Bullet {
 
     const hit = game.world.bulletHit(this.x, this.y, this.radius);
     if (!hit) return;
+    this.hitWorld(game, hit, px, py);
+  }
+
+  /** Đạn vệt sáng: đi từng bước nhỏ để không xuyên tường; main.js kiểm tra quái theo đoạn (sx,sy) -> (x,y) */
+  updateTracer(dt, game) {
+    this.sx = this.x; this.sy = this.y; this.segDone = false;
+    const mx = this.vx * dt, my = this.vy * dt, len = Math.hypot(mx, my), n = Math.max(1, Math.ceil(len / TRACER.step));
+    for (let i = 0; i < n; i++) {
+      const ox = this.x, oy = this.y;
+      this.x += mx / n; this.y += my / n;
+      const hit = game.world.bulletHit(this.x, this.y, this.radius);
+      if (hit) {
+        this.dist += Math.hypot(this.x - this.sx, this.y - this.sy);
+        // có quái nằm trên đường bay TRƯỚC bức tường -> trúng quái, không tính chạm tường
+        this.segDone = true;
+        if (game.tracerHits?.(this)) return;
+        this.hitWorld(game, hit, ox, oy);
+        return;
+      }
+    }
+    this.dist += len;
+    if (this.age >= this.life) this.finish(game);
+  }
+
+  /** Đạn chạm vật cản ((px,py) = vị trí ngay trước khi chạm) */
+  hitWorld(game, hit, px, py) {
     if (this.boomerang) {   // boomerang chạm vật cản: bật lại quay về
       if (hit.kind === "barrel") game.igniteBarrel(hit.obj);
       else if (hit.kind === "crystal") game.hitCrystal(hit.obj, this.damage, this.angle);
@@ -1059,7 +1104,7 @@ export class Bullet {
       return;
     }
     this.x = px; this.y = py;
-    if (this.sprite && !this.explosive) gunImpact(this.x + Math.cos(this.angle) * 2, this.y + Math.sin(this.angle) * 2);   // tia lửa chạm tường
+    if ((this.sprite || this.tracer) && !this.explosive) gunImpact(this.x + Math.cos(this.angle) * 2, this.y + Math.sin(this.angle) * 2);   // tia lửa chạm tường
     this.finish(game);
   }
 
@@ -1071,7 +1116,25 @@ export class Bullet {
     if (this.cloud) game.addZone(this.x, this.y + 4, { ...this.cloud, owner: "player", kind: "poison" });
   }
 
+  /** Vệt sáng: đầu trắng, thân màu đạn, đuôi mờ dần (không vẽ viên đạn) */
+  drawTracer(c) {
+    const sp = Math.hypot(this.vx, this.vy) || 1, ux = this.vx / sp, uy = this.vy / sp;
+    const L = Math.min(this.dist + 2, (this.pelletTr ? TRACER.pelletLen : TRACER.len) * (this.speed > 1600 ? 1.9 : 1));   // đạn rất nhanh: vệt dài hơn
+    const x = this.x, y = this.y;
+    c.save();
+    c.globalCompositeOperation = "lighter";
+    c.lineCap = "round";
+    c.strokeStyle = withAlpha(this.color, 0.22); c.lineWidth = 3;
+    c.beginPath(); c.moveTo(x - ux * L, y - uy * L); c.lineTo(x, y); c.stroke();
+    c.strokeStyle = withAlpha(this.color, 0.75); c.lineWidth = 1.4;
+    c.beginPath(); c.moveTo(x - ux * L * 0.65, y - uy * L * 0.65); c.lineTo(x, y); c.stroke();
+    c.strokeStyle = "rgba(255,252,236,0.95)"; c.lineWidth = 1;
+    c.beginPath(); c.moveTo(x - ux * Math.min(L, 6), y - uy * Math.min(L, 6)); c.lineTo(x, y); c.stroke();
+    c.restore();
+  }
+
   draw(c, game) {
+    if (this.tracer) { this.drawTracer(c); return; }
     c.save();
     c.translate(Math.round(this.x), Math.round(this.y));
     const st = this.style;
@@ -1328,7 +1391,24 @@ function splitAngles(extra, step) {
 /** Shotgun: thêm 2 viên mỗi cấp Phân Tách, mỗi viên yếu đi */
 const SHOTGUN_SPLIT = [1, 0.8, 0.68];
 
+/**
+ * Đạn bay từ HỌNG SÚNG tới đúng điểm đang ngắm (con trỏ / mục tiêu tự ngắm),
+ * không bay song song với đường từ tâm người — trước đây họng súng lệch sang bên ~20px
+ * nên đạn luôn trượt qua cạnh mục tiêu rồi cắm vào tường phía sau.
+ */
 export function fireWeapon(p, game, w) {
+  const m = p.muzzle, D = p.aimDist ?? 0, saved = p.aim;
+  p.aimPt = null;
+  if (m && D > 30) {
+    const ox = p.cx ?? p.x, oy = p.cy ?? p.y;
+    const tx = ox + Math.cos(saved) * D, ty = oy + Math.sin(saved) * D;
+    p.aimPt = { x: tx, y: ty };   // điểm đang ngắm (súng thật: ngắm trúng đầu thì tính là bắn vào đầu)
+    const md = Math.hypot(tx - m.x, ty - m.y);
+    if (md > 12) p.aim = Math.atan2(ty - m.y, tx - m.x);
+  }
+  try { fireWeaponRaw(p, game, w); } finally { p.aim = saved; }
+}
+function fireWeaponRaw(p, game, w) {
   if (w.type === "firearm") { fireFirearm(p, game, w); return; }
   const m = p.muzzle, mods = p.mods;
   const per = w.type === "shotgun" ? SHOTGUN_SPLIT[Math.min(2, mods.split)] : mods.splitDmg;   // hệ số mỗi tia
@@ -1496,7 +1576,14 @@ export function fireWeapon(p, game, w) {
  *   lob      -> bay vòng cung tới chỗ trỏ chuột rồi nổ (phóng lựu)
  */
 function fireFirearm(p, game, w) {
-  const m = p.muzzle, mods = p.mods;
+  const m = p.muzzle, mods = p.mods, R = w.real, n0 = game.bullets.length;
+  // súng thật (cốt truyện): nòng hất lên sau mỗi phát; bắn liên tục thì tản dần, ngừng tay thì hồi lại
+  let bloom = 0;
+  if (R) {
+    const since = game.time - (p.lastShotT ?? -9);
+    p.bloom = (p.bloom ?? 0) * Math.exp(-since * BLOOM_RECOVER_W);
+    bloom = p.bloom; p.lastShotT = game.time;
+  }
   const multi = (w.pellets ?? 1) > 1;
   const per = multi ? SHOTGUN_SPLIT[Math.min(2, mods.split)] : mods.splitDmg;
   const dmg = w.damage * mods.damageMul * per;
@@ -1504,7 +1591,7 @@ function fireFirearm(p, game, w) {
   game.noteWeaponUsed(w);
   game.sound.play(w.sound ?? "shoot", 0.4);
   gunFlash(m.x, m.y, p.aim, w.muzzleFx ?? "small");
-  game.flashMuzzle(m.x, m.y, w.color, w.beam || multi ? 5 : 3);
+  if (!R) game.flashMuzzle(m.x, m.y, w.color, w.beam || multi ? 5 : 3);
   p.recoil = w.kick ?? 3;
   const sk = w.shake ?? [0.05, 1];
   if (sk[1] > 0) game.shake(sk[0], sk[1], p.aim + Math.PI);
@@ -1527,7 +1614,7 @@ function fireFirearm(p, game, w) {
     }
     const explosive = w.aoe ? { radius: w.aoe, source: w.explodeSource ?? "rocket" } : null;
     for (const off of splitAngles(mods.split, 0.1)) {
-      const a = p.aim + off + (w.spread ? rand(-w.spread, w.spread) : 0);
+      const a = p.aim + off + (w.spread ? rand(-w.spread, w.spread) : 0) + (bloom ? rand(-bloom, bloom * 0.6) * (Math.cos(p.aim) < 0 ? -1 : 1) : 0);
       game.bullets.push(Bullet.obtain(m.x, m.y, a, {
         speed, damage: dmg, radius: w.bulletRadius ?? 2, color: w.color, style: "gun", sprite: w.proj, life, knock, bounces: explosive ? 0 : mods.bounce,
         pierce: (w.pierce ?? 0) + (explosive ? 0 : mods.pierce), critBonus: w.critBonus ?? 0, explosive, trail: w.trail ?? null, arc,
@@ -1536,7 +1623,17 @@ function fireFirearm(p, game, w) {
     }
   }
   if (w.shells) gunShell(p.handX, p.handY - 1, p.aim, !!w.shellBig);   // vỏ đạn văng ra, rơi lạch cạch xuống đất
+  if (R) {
+    for (let i = n0; i < game.bullets.length; i++) { const b = game.bullets[i]; b.body = R.body; b.real = true; b.sx0 = b.x; b.sy0 = b.y; b.aimX = p.aimPt?.x ?? null; b.aimY = p.aimPt?.y ?? null; }
+    p.bloom = Math.min(0.22, (p.bloom ?? 0) + R.kick);
+    p.recoil = (w.kick ?? 3) * 1.8;                                   // tay giật lùi rõ hơn
+    game.camera.kick(p.aim + Math.PI, 2.2 + R.kick * 30);            // khung hình giật ngược hướng bắn
+    // 9.0: lửa đầu nòng thật — chỉ soi sáng MỘT VÙNG QUANH NÒNG (không chớp cả màn hình), khói súng, tàn lửa
+    if (game.pfx) game.pfx.muzzle(m.x, m.y, p.aim, multi ? 1.35 : w.beam ? 1.3 : w.auto ? 1.1 : 1);
+    else game.flashMuzzle(m.x, m.y, "#fff4d0", multi ? 7 : 5, p.aim);
+  }
 }
+const BLOOM_RECOVER_W = 5.5;
 
 /**
  * >>> ĐÒN TÍCH LỰC <<< (Cung Dài, Cung Săn, Cung Thần Bão, Búa Sấm Sét, Pháo Năng Lượng, Pháo Hư Không)
