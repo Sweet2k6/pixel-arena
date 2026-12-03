@@ -42,13 +42,52 @@ function soft(color, r) {
 export class PremiumFx {
   constructor(W, H) {
     this.W = W; this.H = H;
-    this.flashes = []; this.smoke = []; this.sparks = []; this.mist = []; this.splash = [];
+    this.flashes = []; this.smoke = []; this.sparks = []; this.mist = []; this.splash = []; this.debris = [];
+    this.zoomK = 1; this.zoomTo = 1; this.zoomX = 0; this.zoomY = 0; this.zoomSp = 2.5; this.impactT = 0;
     this.small = mk(W / 4, H / 4); this.tiny = mk(W / 8, H / 8);
     this.tmp = mk(W, H);
     try { this.canFilter = typeof this.small.getContext("2d").filter === "string"; } catch { this.canFilter = false; }
     this.t = 0;
   }
-  clear() { this.flashes.length = 0; this.smoke.length = 0; this.sparks.length = 0; this.mist.length = 0; this.splash.length = 0; }
+  clear() { this.flashes.length = 0; this.smoke.length = 0; this.sparks.length = 0; this.mist.length = 0; this.splash.length = 0; this.debris.length = 0; this.zoomK = this.zoomTo = 1; this.impactT = 0; }
+
+  // ---------------------------------------------------------------- 9.1: CỬA VỠ TUNG
+  /** Mảnh gỗ văng (rơi xuống sàn, nảy, nằm lại rồi mờ dần) + bụi gỗ cuộn lên. (x, y) = khung cửa, dir = hướng văng (rad) */
+  burst(x, y, dir = Math.PI / 2, n = 26, col = ["#6a4a2a", "#8a6238", "#4a3018", "#a07848", "#2e2014"]) {
+    for (let i = 0; i < n; i++) {
+      const a = dir + rand(-0.9, 0.9), sp = rand(50, 190);
+      this.debris.push({ x: x + rand(-6, 6), y: y + rand(-4, 4), z: rand(4, 16), vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.75, vz: rand(30, 110),
+        w: Math.random() < 0.35 ? 1 : 2, h: Math.random() < 0.5 ? 3 + ((Math.random() * 3) | 0) : 1, rot: Math.random() < 0.5, col: col[(Math.random() * col.length) | 0], t: 0, life: rand(7, 11) });
+    }
+    for (let i = 0; i < 9; i++) {
+      const a = dir + rand(-1.2, 1.2), sp = rand(15, 55);
+      this.smoke.push({ x: x + rand(-6, 6), y: y + rand(-4, 6), vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.6 - rand(2, 8), r: rand(3, 5), gr: rand(9, 16), t: 0, life: rand(0.9, 1.6), a: rand(0.22, 0.34) });
+    }
+    for (let i = 0; i < 6; i++) { const a = dir + rand(-0.8, 0.8), sp = rand(120, 220); this.sparks.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t: 0, life: rand(0.05, 0.12) }); }
+  }
+  /** ["zoom"]: đẩy máy quay vào 1 điểm thế giới (k > 1), về 1 là thả ra */
+  zoom(k, wx, wy, speed = 2.5) { this.zoomTo = k; if (wx !== undefined) { this.zoomX = wx; this.zoomY = wy; } this.zoomSp = speed; }
+  /** Khung hình va chạm kiểu anime: 2–3 khung đảo màu + nhuộm đỏ */
+  impact(t = 0.09) { this.impactT = Math.max(this.impactT, t); }
+  /** Hậu kỳ máy quay (sau bloom, trước HUD): phóng to + khung va chạm */
+  camera(ctx, src, cam, dt) {
+    this.zoomK += (this.zoomTo - this.zoomK) * Math.min(1, dt * this.zoomSp);
+    if (this.zoomK > 1.004) {
+      const k = this.zoomK, w = this.W / k, h = this.H / k;
+      const fx = this.zoomX - cam.rx, fy = this.zoomY - cam.ry;
+      const sx = Math.max(0, Math.min(this.W - w, fx - w / 2)), sy = Math.max(0, Math.min(this.H - h, fy - h / 2));
+      const g = this.tmp.getContext("2d");
+      g.globalCompositeOperation = "copy"; g.drawImage(src, 0, 0); g.globalCompositeOperation = "source-over";
+      ctx.save(); ctx.imageSmoothingEnabled = false; ctx.drawImage(this.tmp, sx, sy, w, h, 0, 0, this.W, this.H); ctx.restore();
+    }
+    if (this.impactT > 0) {
+      this.impactT -= dt;
+      ctx.save();
+      ctx.globalCompositeOperation = "difference"; ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, this.W, this.H);
+      ctx.globalCompositeOperation = "multiply"; ctx.fillStyle = "#ff3030"; ctx.fillRect(0, 0, this.W, this.H);
+      ctx.restore();
+    }
+  }
 
   // ---------------------------------------------------------------- LỬA ĐẦU NÒNG
   /** k: cỡ (1 súng lục, 1.3 súng trường / hoa cải) · local: chỉ là lửa của bạn đồng hành (nhỏ hơn) */
@@ -88,6 +127,14 @@ export class PremiumFx {
     };
     for (const s of this.smoke) { s.x += s.vx * dt; s.y += s.vy * dt; s.vx *= 1 - dt * 2.2; s.vy = s.vy * (1 - dt * 1.5) - 5 * dt; s.r += s.gr * dt; }
     for (const s of this.sparks) { s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 60 * dt; }
+    for (const d of this.debris) {
+      d.t += dt;
+      if (d.z > 0 || d.vz > 0) {
+        d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt; d.vz -= 320 * dt;
+        if (d.z <= 0) { d.z = 0; if (Math.abs(d.vz) > 40) { d.vz = -d.vz * 0.3; d.vx *= 0.45; d.vy *= 0.45; } else { d.vz = 0; d.vx = d.vy = 0; } }
+      }
+    }
+    if (this.debris.length) { this.debris = this.debris.filter((d) => d.t < d.life); if (this.debris.length > 140) this.debris.splice(0, this.debris.length - 140); }
     for (const m of this.mist) { m.x += m.vx * dt; m.y += m.vy * dt; m.vx *= 1 - dt * 5; m.vy = m.vy * (1 - dt * 4) + 10 * dt; m.r += m.gr * dt; }
     step(this.flashes); step(this.smoke); step(this.sparks); step(this.mist);
   }
@@ -106,6 +153,14 @@ export class PremiumFx {
 
   /** Lớp thế giới (ctx đã dịch theo camera): khói súng + sương máu — vẽ sau lớp sáng/tối */
   drawWorld(ctx) {
+    for (const d of this.debris) {
+      const a = d.t > d.life - 1.5 ? (d.life - d.t) / 1.5 : 1;
+      ctx.globalAlpha = a;
+      if (d.z > 0.5) { ctx.fillStyle = "rgba(0,0,0,0.35)"; ctx.fillRect(Math.round(d.x), Math.round(d.y), d.rot ? d.h : d.w, 1); }
+      ctx.fillStyle = d.col;
+      ctx.fillRect(Math.round(d.x), Math.round(d.y - d.z), d.rot ? d.h : d.w, d.rot ? d.w : d.h);
+    }
+    ctx.globalAlpha = 1;
     if (!this.smoke.length && !this.mist.length) return;
     for (const s of this.smoke) {
       const u = s.t / s.life, a = s.a * (u < 0.15 ? u / 0.15 : 1 - (u - 0.15) / 0.85);

@@ -2712,6 +2712,7 @@ class Game {
 
   // ---------- UPDATE ----------
   update(dt) {
+    this.frameDt = dt;
     this.touch?.sync(this, TOUCH && this.state === GAME_STATE.PLAYING && (!this.run || this.run.playing));
     if (input.pressed.has("m")) this.ui.toggleMute();
     if (input.pressed.has("h")) this.debug = !this.debug;
@@ -3369,6 +3370,7 @@ class Game {
 
     // ---- HẬU KỲ (cốt truyện): bloom chỗ sáng + chỉnh màu điện ảnh ----
     if (this.story && this.light.enabled) { this.pfx.bloom(ctx, canvas); this.pfx.grade(ctx); }
+    if (this.story) this.pfx.camera(ctx, canvas, this.camera, this.frameDt ?? 1 / 60);   // 9.1: máy quay đẩy vào gần · khung va chạm
 
     // ---- HUD (tọa độ màn hình) ----
     ctx.drawImage(this.vignette, 0, 0);

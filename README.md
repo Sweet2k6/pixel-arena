@@ -4,6 +4,12 @@ Game đấu trường sinh tồn pixel art 2D (HTML5 Canvas + JavaScript thuần
 
 **▶ Chơi ngay:** https://sweet2k6.github.io/pixel-arena/
 
+## Bản 9.1.0 — cảnh thầy Tuấn & Minh Thật kiểu điện ảnh, cửa vỡ tung
+- **Cửa bị phá tung thật:** cửa rung và rơi bụi theo từng cú đập (to dần), rồi vỡ toác. Mảnh gỗ văng khắp lớp, nảy trên sàn rồi nằm lại, bụi gỗ cuộn lên, chớp sáng, rung mạnh, quay chậm, tiếng gỗ toác. Sau đó cửa vỡ còn nguyên trong phòng: lỗ tối, dằm gỗ bám khung, cánh cửa nằm rạp dưới sàn.
+- **Cảnh thầy Tuấn (chương 2):** khung điện ảnh, đèn chập chờn, bốn cú đập cửa, thầy bước tới hỏi, tim đập trong im lặng, máy quay đẩy dần vào cửa. Cửa vỡ, thầy bị hất lùi, máy quay áp sát mặt thầy, khung hình đỏ đúng khoảnh khắc bị cắn, quay chậm, máu phun thành nhịp, cả lớp hét.
+- **Cảnh Minh Thật:** máy quay đẩy dần vào xác thầy, tim đập. Xác thầy co giật hai lần, thầy ngồi dậy, Minh Thật chỉ kịp gọi "...Thầy?" thì bị vồ (khung hình đỏ, máu phun, rung).
+- Lệnh mới cho người viết chương: `doorHit` (đập cửa), `breakDoor` (phá cửa), `zoom` (đẩy máy quay vào 1 người / 1 điểm, `null` để thả), `impact` (khung hình va chạm), `bleed` (máu phun thành nhịp), `convulse` (co giật, cả với xác).
+
 ## Bản 9.0.2 — sửa lỗi dấu tiếng Việt
 - Chữ có chân (màn "Trước đó...", giấy tờ, tiêu đề chương, màn kết) trên Windows bị tách dấu ("tâ`ng", "xuô´ng") vì phông Georgia thiếu chữ tiếng Việt. Đổi sang Times New Roman / Noto Serif / Cambria — đủ dấu.
 

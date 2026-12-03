@@ -295,7 +295,7 @@ class StoryNPC {
     if (this.dead) {   // gục xuống rồi nằm dưới sàn
       const k = Math.min(1, this.deadT / 0.38), e = k * k;
       c.save();
-      c.translate(Math.round(this.x), Math.round(this.y));
+      c.translate(Math.round(this.x) + (this.convulse ? Math.round((Math.random() - 0.5) * 3) : 0), Math.round(this.y) - (this.convulse && Math.random() < 0.3 ? 1 : 0));
       c.rotate((this.faceLeft ? 1 : -1) * (Math.PI / 2) * e);
       S.draw(c, this.anim?.col ?? 0, this.anim?.row ?? 0, 0, k < 1 ? 0 : 8 * e, this.faceLeft);
       c.restore();
@@ -1077,13 +1077,27 @@ export class StoryRun {
         c.fillRect(x0 + 3 + ((i * 5 + w.col * 3) % 10), y0 + 2 + Math.round(k * 10), 1, 2);
       }
     }
+    // 9.1: cửa bị phá tung: lỗ tối, khung cửa lởm chởm, cánh cửa đổ rạp xuống sàn
+    for (const d of this.S.broken?.[this.mapId] ?? []) {
+      const x = d.col * T, y = d.row * T - 10, ft = Math.min(1, (this.lifeT - (d.t0 ?? -9)) / 0.28);
+      c.fillStyle = "#050306"; c.fillRect(x + 2, y, 12, 26);
+      c.fillStyle = "#3a2614"; for (const [a, b, w, h] of [[2, 2, 2, 3], [2, 9, 1, 4], [12, 4, 2, 2], [13, 13, 1, 5], [2, 18, 2, 2], [11, 21, 3, 2]]) c.fillRect(x + a, y + b, w, h);   // dằm gỗ còn bám khung
+      c.fillStyle = "#c8b8a0"; c.fillRect(x + 6, y + 1, 1, 1);
+      // cánh cửa: đổ từ thẳng đứng xuống nằm sàn
+      const H = Math.round(26 * (1 - ft) + 7 * ft), y0 = y + 26 - Math.round(26 * (1 - ft)) + Math.round(ft * 3);
+      c.fillStyle = "#5a3c20"; c.fillRect(x + 1, y0, 14, H);
+      c.fillStyle = "#7a5430"; c.fillRect(x + 2, y0 + 1, 12, Math.max(1, H - 3));
+      c.fillStyle = "#3a2410"; c.fillRect(x + 5, y0 + 1, 1, Math.max(1, H - 2)); c.fillRect(x + 10, y0 + 2, 1, Math.max(1, H - 4));
+      c.fillStyle = "#c0a050"; c.fillRect(x + 12, y0 + Math.round(H / 2), 1, 1);   // tay nắm
+      c.fillStyle = "#1a0e06"; c.fillRect(x + 8, y0, 2, 2); c.fillRect(x + 3, y0 + H - 2, 3, 1);   // vết nứt, mẻ góc
+    }
     // cửa vừa có người đi qua: lộ khoảng tối phía sau rồi khép lại
     if (this.doorsOpen?.length) {
       for (const d of this.doorsOpen) d.t = this.lifeT - d.t0;
       this.doorsOpen = this.doorsOpen.filter((d) => d.t < 1.2);
       for (const d of this.doorsOpen) {
         const w = this.world, side = w.doorSide?.(d) ?? "up";
-        if (side !== "up") continue;
+        if (side !== "up" || this.S.broken?.[this.mapId]?.some((b) => b.col === d.col && b.row === d.row)) continue;
         const k = d.t < 0.15 ? d.t / 0.15 : d.t > 0.9 ? (1.2 - d.t) / 0.3 : 1, x = d.col * T, y = d.row * T - 10;
         c.fillStyle = `rgba(6,4,8,${(0.92 * k).toFixed(2)})`; c.fillRect(x + 2, y, Math.round(12 * k), 26);
         c.fillStyle = `rgba(30,22,16,${(0.9 * k).toFixed(2)})`; c.fillRect(x + 2 + Math.round(12 * k) - 2, y, 2, 26);
@@ -2071,6 +2085,58 @@ const OPS = {
     const m = Array.isArray(at) ? null : this.world.markers[at];
     const s = m ? this.world.spotOf(m) : { x: at[0] * T + T / 2, y: at[1] * T + T - 3 };
     for (const e of this.liveTagged(tag)) { e.story.hold = true; e.story.wander = false; e.passive = true; e.tgt = null; e.goalX = s.x + (Math.random() - 0.5) * 24; e.goalY = s.y + (Math.random() - 0.5) * 12; }
+  },
+  /** 9.1 ["doorHit", "A", mạnh] — có thứ gì đập mạnh vào cửa: rung, bụi rơi từ khung, tiếng rầm */
+  doorHit(at, k = 1) {
+    const m = this.world.markers[at];
+    if (!m) return;
+    const x = m.col * T + T / 2, y = m.row * T + T;
+    this.audio.bang?.(this.game.sound);
+    this.game.shake(0.18 + 0.12 * k, 2 + 2 * k);
+    this.game.pfx?.burst(x, y + 2, Math.PI / 2, Math.round(3 * k), ["#8a8070", "#6a6050"]);
+    this.react(x, y, { r: 300, hop: 1 + k, emote: k >= 1, look: true, some: 0.7 });
+  },
+  /** 9.1 ["breakDoor", "A"] — cửa bị phá tung: mảnh gỗ văng khắp nơi, bụi cuộn, chớp sáng, rung mạnh, quay chậm 1 nhịp (cửa vỡ giữ nguyên trong phòng) */
+  breakDoor(at) {
+    const m = this.world.markers[at];
+    if (!m) return;
+    const list = ((this.S.broken ??= {})[this.mapId] ??= []);
+    if (!list.some((b) => b.col === m.col && b.row === m.row)) list.push({ col: m.col, row: m.row, t0: this.lifeT });
+    const x = m.col * T + T / 2, y = m.row * T + T;
+    this.game.pfx?.burst(x, y, Math.PI / 2, 30);
+    this.audio.crash?.(this.game.sound, 1);
+    this.flashCol = "#fff0d8"; this.flashA = 0.55;
+    this.game.shake(0.55, 7);
+    this.slowmo(0.5, 0.3);
+    this.react(x, y, { r: 9999, hop: 2.5, me: true });
+  },
+  /** 9.1 ["zoom", "điểm" | [cột, hàng] | "ref người" | null, k, tốc độ] — đẩy máy quay vào gần (k 1.2–1.8); null = thả ra */
+  zoom(at = null, k = 1.4, sp = 2.5) {
+    const pf = this.game.pfx;
+    if (!pf) return;
+    if (at === null) { pf.zoom(1, undefined, undefined, sp); return; }
+    let x, y;
+    const n = typeof at === "string" ? this.npcs.find((q) => !q.gone && (q.o.key === at || q.o.def.char === at)) : null, m = typeof at === "string" && !n ? this.world.markers[at] : null;
+    if (n) { x = n.x; y = n.y - 12; }
+    else if (m) { x = m.col * T + T / 2; y = m.row * T + T; }
+    else if (Array.isArray(at)) { x = at[0] * T + T / 2; y = at[1] * T + 8; }
+    else { x = this.player.x; y = this.player.y - 12; }
+    pf.zoom(k, x, y, sp);
+  },
+  /** 9.1 ["impact"] — 2–3 khung hình đảo màu đỏ kiểu anime đúng khoảnh khắc va chạm */
+  impact(t = 0.09) { this.game.pfx?.impact(t); },
+  /** 9.1 ["bleed", "ref", giây] — máu phun thành từng nhịp từ người bị cắn */
+  bleed(ref, secs = 1.2) {
+    const n = this.npcs.find((x) => x.o.key === ref || x.o.def.char === ref);
+    if (!n) return;
+    const beats = Math.round(secs / 0.16);
+    for (let i = 0; i < beats; i++) this.timers.push({ t: i * 0.16, res: () => { const k = 1 - i / beats; this.game.blood?.spray?.("red", n.x + (n.faceLeft ? -3 : 3), n.y - 6, Math.round(4 + 6 * k), -Math.PI / 2 + (Math.random() - 0.5) * 1.6, 30 + 40 * k, 1.1); } });
+  },
+  /** 9.1 ["convulse", "ref", giây] — người (kể cả xác) co giật */
+  convulse(ref, secs = 0.6) {
+    const n = this.npcs.find((x) => x.o.key === ref || x.o.def.char === ref);
+    if (!n) return;
+    n.convulse = 1; this.timers.push({ t: secs, res: () => { n.convulse = 0; } });
   },
   npcFace(ref, dir) { const n = this.findNpc(ref); if (n) { n.faceLeft = dir === "left" || (dir === "player" && this.player.x < n.x); n.life.look = null; n.life.glance = 0; } },
   /** ["pose", ai | "me", "lie" | "sit" | null] — nằm / ngồi / đứng dậy (null). Người chơi đang nằm/ngồi thì không đi được */

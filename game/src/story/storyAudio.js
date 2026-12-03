@@ -278,6 +278,15 @@ export class StoryAudio {
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22 * vol, t + 0.12); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
     o.connect(f).connect(g).connect(n.sfx); o.start(t); lfo.start(t); o.stop(t + 1.2); lfo.stop(t + 1.2);
   }
+  /** 9.1: cửa gỗ bị phá tung — rầm trầm + gỗ toác + mảnh vụn lách cách rơi */
+  crash(sound, v = 1) {
+    if (!this.ok(sound)) return;
+    this.burst(0.05, 1.0 * v, "lowpass", 3000, 400, 0, 0.8, 0.002);
+    this.thump(110, 32, 0.5, 0.9 * v);
+    this.burst(0.5, 0.6 * v, "lowpass", 1400, 120, 0.01, 0.7, 0.004);
+    for (let i = 0; i < 5; i++) this.burst(0.04, rnd(0.2, 0.35) * v, "bandpass", rnd(1600, 3200), 0, 0.02 + i * rnd(0.03, 0.06), 3);   // gỗ toác
+    for (let i = 0; i < 7; i++) this.burst(0.03, rnd(0.08, 0.16) * v, "bandpass", rnd(2200, 4200), 0, 0.35 + i * rnd(0.05, 0.13), 4);   // mảnh vụn rơi
+  }
   bang(sound) { if (!this.ok(sound)) return; this.noise(0.18, 0.9, "lowpass", 500, 90); this.tone(70, 0.25, "sine", 0.4, 0, 0.5); }
   /** Loa trường: "tinh — tong" */
   chime(sound) { if (!this.ok(sound)) return; this.tone(784, 0.9, "sine", 0.14); this.tone(1568, 0.5, "sine", 0.03); this.tone(622, 1.2, "sine", 0.14, 0.45); this.noise(1.8, 0.05, "bandpass", 1800, 0, 0, 2); }
