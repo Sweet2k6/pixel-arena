@@ -17,20 +17,21 @@
 // =====================================================================================
 import { World, WORLD } from "../world.js";
 import { circleRect } from "../util.js";
+import { paintDrag, paintPool, paintGuts, paintLimb, paintHand, paintWallSpray, paintScrawl } from "./gore.js";
 
 export const TILE = 16;
 const T = TILE;
 
 /** Ô chặn đường */
-const SOLID_TILES = new Set(["#", " ", "w", "=", "n", "m", "d", "k", "l", "b", "c", "v", "s", "u", "p", "x", "o", "t", "q", "r", "y", "z", "j", "*", "e", "i", ";", "f", "%"]);
+const SOLID_TILES = new Set(["#", " ", "w", "=", "n", "m", "d", "k", "l", "b", "c", "v", "s", "u", "p", "x", "o", "t", "q", "r", "y", "z", "j", "*", "e", "i", ";", "f", "%", "!"]);
 /** Ô thuộc khối tường (vẽ tĩnh) */
 const WALL_TILES = new Set(["#", "w", "=", "n", "m"]);
 /** Đồ đạc vẽ động, sắp theo chiều sâu (ai đứng thấp hơn che người phía trên) — gộp các ô liền nhau cùng loại */
 const FURN = { d: "desk", k: "counter", h: "chair", l: "locker", b: "shelf", c: "cabinet", v: "vending", s: "sink", u: "urinal", p: "plant", x: "boxes", o: "pillar", t: "stall",
-  q: "pc", r: "rack", y: "labtable", z: "tank", j: "bed", "*": "mshelf", e: "bench", i: "car", ";": "moto", f: "fence", "%": "barricade" };
+  q: "pc", r: "rack", y: "labtable", z: "tank", j: "bed", "*": "mshelf", e: "bench", i: "car", ";": "moto", f: "fence", "%": "barricade", "!": "gate" };
 /** Đồ đạc THẤP: chặn người đi nhưng đạn bay qua được (nhìn từ trên xuống thấy rõ là bắn qua đầu bàn ghế) */
-const LOW_FURN = new Set(["desk", "counter", "sink", "urinal", "plant", "boxes", "labtable", "bed", "bench", "pc", "moto", "fence", "barricade"]);
-const MERGE = new Set(["d", "k", "l", "b", "c", "y", "*", "e", "i", "f", "%", "r"]);
+const LOW_FURN = new Set(["desk", "counter", "sink", "urinal", "plant", "boxes", "labtable", "bed", "bench", "pc", "moto", "fence", "barricade", "gate"]);
+const MERGE = new Set(["d", "k", "l", "b", "c", "y", "*", "e", "i", "f", "%", "r", "!"]);
 /** Ký tự sàn đặc biệt -> vật liệu */
 const FLOOR_CH = { g: "grass", a: "asphalt", "-": "court" };
 const isMarker = (ch) => /[A-Z0-9]/.test(ch);
@@ -205,6 +206,8 @@ export class StoryWorld extends World {
       if (this.isWall(c - 1, r)) { g.fillStyle = "rgba(0,0,0,0.25)"; g.fillRect(x, y, 3, T); }
       if (this.isWall(c + 1, r)) { g.fillStyle = "rgba(0,0,0,0.16)"; g.fillRect(x + T - 2, y, 2, T); }
     }
+    // 9.2: vạch kẻ đường (def.lanes: các hàng có vạch đứt khúc)
+    for (const lr of def.lanes ?? []) for (let c = 0; c < this.cols; c++) { if (this.isWall(c, Math.floor(lr)) || c % 3 === 2) continue; R(g, "rgba(200,176,64,0.55)", c * T + 2, Math.round(lr * T + T / 2) - 1, 12, 2); }
     // vết máu vẽ sẵn
     for (let r = 0; r < this.rows; r++) for (let c = 0; c < this.cols; c++) if (this.grid2[r][c] === "~") paintBlood(g, c * T + 8, r * T + 8, rg);
     // đồ trang trí rải rác: giấy, rác, mảnh kính
@@ -236,6 +239,7 @@ export class StoryWorld extends World {
       else paintDoorFlat(g, x, y, side, this.def.doorColor);
     }
     if (this.def.plain !== true) this.paintScenery(g);
+    this.paintGore(g);
   }
 
   // ---------------------------------------------------------------- BỐI CẢNH: đồ trang trí tự động theo loại phòng
@@ -296,6 +300,74 @@ export class StoryWorld extends World {
     }
   }
 
+  /**
+   * 9.2: MÁU ME CỦA PHÒNG (def.gore 0..3 — chương càng về sau càng nhiều): vệt kéo lê, vũng máu, ruột, tay chân rời,
+   * dấu tay máu + máu phun trên tường, chữ viết bằng máu. Vẽ thẳng vào nền tĩnh nên không tốn gì lúc chơi.
+   */
+  paintGore(g) {
+    const lv = this.def.gore ?? 0;
+    if (lv <= 0) return;
+    const rg = rnd(this.cols * 977 + this.rows * 61 + 13);
+    const floorOk = (c, r) => !this.isWall(c, r) && !SOLID_TILES.has(this.at(c, r)) && this.at(c, r) !== "/";
+    const area = this.cols * this.rows, n = Math.round(area / (70 - lv * 14));
+    for (let i = 0; i < n; i++) {
+      const c = (rg() * this.cols) | 0, r = (rg() * this.rows) | 0;
+      if (!floorOk(c, r)) continue;
+      const x = c * T + 2 + rg() * 12, y = r * T + 2 + rg() * 12, k = rg();
+      if (k < 0.32) { const a = rg() * Math.PI * 2, len = 18 + rg() * 40; const ex = x + Math.cos(a) * len, ey = y + Math.sin(a) * len * 0.7; if (this.walkable(ex, ey + 3, 3)) paintDrag(g, x, y, a, len, rg); }
+      else if (k < 0.6) paintPool(g, x, y, 5 + rg() * 7, rg);
+      else if (k < 0.75 && lv >= 2) paintGuts(g, x, y, rg);
+      else if (k < 0.87 && lv >= 2) paintLimb(g, x, y, rg);
+      else { for (let j = 0; j < 4 + lv * 2; j++) { g.fillStyle = "rgba(70,8,14,0.85)"; g.fillRect(Math.round(x + rg() * 14 - 7), Math.round(y + rg() * 6 - 3), 1 + (rg() < 0.3 ? 1 : 0), 1); } }
+    }
+    // mặt tường: dấu tay, máu phun, chữ máu
+    const door = new Set(this.doorTiles.map((d) => `${d.col},${d.row}`));
+    let gap = 2;
+    for (let r = 0; r < this.rows; r++) for (let c = 0; c < this.cols; c++) {
+      if (!WALL_TILES.has(this.at(c, r)) || this.depthAbove(c, r) !== 0 || door.has(`${c},${r}`) || this.at(c, r) === "w") continue;
+      if (gap-- > 0 || rg() > 0.16 + lv * 0.06) continue;
+      gap = 3 + ((rg() * 4) | 0);
+      const x = c * T + 2 + rg() * 8, y = r * T + 1 + rg() * 6, k = rg();
+      if (k < 0.45) { paintHand(g, x, y, rg); if (rg() < 0.5) paintHand(g, x + 5 + rg() * 4, y + 2 + rg() * 3, rg); }
+      else if (k < 0.85) paintWallSpray(g, x, y + 4, rg);
+      else if (lv >= 2) paintScrawl(g, x - 2, y - 2, rg);
+    }
+  }
+
+  /**
+   * 9.2: PHÁ TƯỜNG / VẬT CẢN trong vùng (x0,y0)-(x1,y1) px: bỏ khối va chạm (tách khối gộp), vẽ gạch vụn + lỗ thủng lên nền.
+   * dir: hướng lực phá (để gạch vụn văng về phía đó)
+   */
+  breach(x0, y0, x1, y1, mat = null) {
+    const keep = [];
+    for (const s of this.solids) {
+      if (s.x >= x1 || s.x + s.w <= x0 || s.y >= y1 || s.y + s.h <= y0) { keep.push(s); continue; }
+      if (s.furn || s.car || s.gate) continue;
+      if (s.x < x0) keep.push({ ...s, w: x0 - s.x });
+      if (s.x + s.w > x1) keep.push({ ...s, x: x1, w: s.x + s.w - x1 });
+      const ix0 = Math.max(s.x, x0), ix1 = Math.min(s.x + s.w, x1);
+      if (s.y < y0) keep.push({ ...s, x: ix0, w: ix1 - ix0, h: y0 - s.y });
+      if (s.y + s.h > y1) keep.push({ ...s, x: ix0, w: ix1 - ix0, y: y1, h: s.y + s.h - y1 });
+    }
+    this.solids = keep;
+    this.furniture = this.furniture.filter((f) => f.x >= x1 || f.x + f.w <= x0 || f.y >= y1 || f.y + f.h <= y0);   // đồ đạc nằm trong vùng phá: mất luôn
+    this.buildGrid();
+    if (this.def.noRubble) return;
+    // vẽ: sàn lộ ra + gạch vụn + mép tường nham nhở
+    const g = this.floor?.getContext("2d");
+    if (!g) return;
+    const rg = rnd((x0 * 31 + y0 * 17) | 0), F = FLOORS[mat ?? this.def.floor ?? "concrete"] ?? FLOORS.concrete;
+    for (let y = Math.floor(y0 / T) * T; y < y1; y += T) for (let x = Math.floor(x0 / T) * T; x < x1; x += T) paintFloorTile(g, F, mat ?? this.def.floor ?? "concrete", x, y, x / T, y / T, rg);
+    for (let i = 0; i < (x1 - x0) * (y1 - y0) / 6; i++) {
+      const x = x0 + rg() * (x1 - x0), y = y0 + rg() * (y1 - y0), k = rg();
+      g.fillStyle = k < 0.3 ? "#2a2a2c" : k < 0.6 ? "#5a5650" : k < 0.85 ? "#7a7268" : "#a89878";
+      g.fillRect(Math.round(x), Math.round(y), 1 + (rg() * 3 | 0), 1 + (rg() * 2 | 0));
+    }
+    g.fillStyle = "rgba(0,0,0,0.45)";
+    for (let y = y0; y < y1; y += 2) { g.fillRect(Math.round(x0 - rg() * 3), y, 2, 2); g.fillRect(Math.round(x1 + rg() * 2 - 1), y, 2, 2); }
+    for (let i = 0; i < 6; i++) { g.fillStyle = "#4a3a2a"; g.fillRect(Math.round(x0 + rg() * (x1 - x0)), Math.round(y0 + rg() * (y1 - y0)), 1, 3 + (rg() * 5 | 0)); }   // thép lòi ra
+  }
+
   /** Không dùng cột / hố / axit của bản đồ đấu trường */
   renderMinimap(mw, mh) {
     const cv = document.createElement("canvas");
@@ -337,6 +409,7 @@ function furnBox(f) {
     case "bed": return { x: x + 1, y: y + 2, w: w - 2, h: 13 };
     case "moto": return { x: x + 2, y: y + 6, w: w - 4, h: 8 };
     case "fence": return { x, y: y + 10, w, h: 5 };
+    case "gate": return { x, y: y + 9, w, h: 6 };
     default: return { x, y: y + 1, w, h: 15 };                  // tủ, kệ, máy bán nước: chiếm cả ô
   }
 }
@@ -749,6 +822,15 @@ export function drawFurniture(ctx, f, t, flash = 0) {
       R(ctx, "rgba(0,0,0,0.3)", X + 2, Y + 12, 12, 3);
       R(ctx, "#1a1a1c", X + 2, Y + 7, 5, 6); R(ctx, "#1a1a1c", X + 10, Y + 7, 5, 6);
       R(ctx, ["#a82a2a", "#2a4a8a", "#3a3a3e", "#d8d8d0"][f.seed % 4], X + 4, Y + 2, 9, 6); R(ctx, "#2a2a2e", X + 6, Y, 5, 2); R(ctx, "#8a8e94", X + 12, Y - 2, 2, 5);
+      break;
+    }
+    case "gate": {   // 9.2: cổng chính song sắt 2 cánh, xích + ổ khóa
+      R(ctx, "rgba(0,0,0,0.35)", X, Y + 13, w, 3);
+      R(ctx, "#1a1a1e", X - 3, Y - 22, 4, 37); R(ctx, "#1a1a1e", X + w - 1, Y - 22, 4, 37); R(ctx, "#5a5a62", X - 3, Y - 24, 4, 3); R(ctx, "#5a5a62", X + w - 1, Y - 24, 4, 3);   // trụ cổng
+      for (let i = 2; i < w - 1; i += 4) { R(ctx, "#0e0e10", X + i, Y - 16, 2, 30); R(ctx, "#4a4a52", X + i, Y - 16, 1, 29); R(ctx, "#6a6a74", X + i, Y - 18, 2, 2); }
+      R(ctx, "#2a2a30", X, Y - 12, w, 3); R(ctx, "#2a2a30", X, Y + 6, w, 3); R(ctx, "#5a5a62", X, Y - 12, w, 1);
+      R(ctx, "#14141a", X + w / 2 - 1, Y - 16, 2, 31);
+      R(ctx, "#8a8a90", X + w / 2 - 6, Y - 3, 12, 2); R(ctx, "#c8a040", X + w / 2 - 2, Y - 2, 4, 4);
       break;
     }
     case "fence": {   // hàng rào sắt cao

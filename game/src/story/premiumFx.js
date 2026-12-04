@@ -49,6 +49,8 @@ export class PremiumFx {
     try { this.canFilter = typeof this.small.getContext("2d").filter === "string"; } catch { this.canFilter = false; }
     this.t = 0;
   }
+  /** 9.2: đổi cỡ khung hình */
+  resize(W, H) { this.W = W; this.H = H; this.small = mk(W / 4, H / 4); this.tiny = mk(W / 8, H / 8); this.tmp = mk(W, H); }
   clear() { this.flashes.length = 0; this.smoke.length = 0; this.sparks.length = 0; this.mist.length = 0; this.splash.length = 0; this.debris.length = 0; this.zoomK = this.zoomTo = 1; this.impactT = 0; }
 
   // ---------------------------------------------------------------- 9.1: CỬA VỠ TUNG
@@ -165,7 +167,7 @@ export class PremiumFx {
     for (const s of this.smoke) {
       const u = s.t / s.life, a = s.a * (u < 0.15 ? u / 0.15 : 1 - (u - 0.15) / 0.85);
       if (a <= 0.005) continue;
-      const st = soft("#8e8a98", s.r * 2);
+      const st = soft(s.col ?? "#8e8a98", s.r * 2);
       ctx.globalAlpha = a; ctx.drawImage(st, Math.round(s.x - st.width / 2), Math.round(s.y - st.height / 2));
     }
     for (const m of this.mist) {

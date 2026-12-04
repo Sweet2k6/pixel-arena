@@ -1531,3 +1531,7 @@ body input, body textarea { -webkit-user-select: text; user-select: text; }
 /* 9.0.1: lời nhắc [E] luôn nổi trên câu nói bâng quơ của bạn đi cùng */
 .sh-prompt { z-index: 3; }
 .sh-bark { z-index: 1; }
+
+/* 9.2: khung rộng phủ kín màn hình (cốt truyện) */
+body.wide-view #stage { box-shadow: none; }
+body.wide-view { overflow: hidden; }

@@ -316,6 +316,89 @@ export class StoryAudio {
   /** Ngâm nga không lời (bài hát của Xuân) */
   hum(sound) { if (!this.ok(sound)) return; [440, 494, 523, 494, 440, 392, 440].forEach((f, i) => this.tone(f, 0.7, "sine", 0.07, i * 0.55)); }
 
+  // ---------------------------------------------------------------- 9.2: XE CỘ · MÁU THỊT · ĐIỆN
+  /** Động cơ xe chạy liên tục: trả về { set(rpm 0..1, tải 0..1, ho khục 0..1), stop() } */
+  engine(sound) {
+    if (!this.ok(sound)) return null;
+    const n = this.n, ctx = n.ctx;
+    const g = ctx.createGain(); g.gain.value = 0; g.connect(n.sfx);
+    const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 300; f.Q.value = 2; f.connect(g);
+    const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), o3 = ctx.createOscillator();
+    o1.type = "sawtooth"; o2.type = "square"; o3.type = "sawtooth";
+    o1.frequency.value = 38; o2.frequency.value = 19; o3.frequency.value = 76.5;
+    const g2 = ctx.createGain(); g2.gain.value = 0.35; o2.connect(g2).connect(f);
+    const g3 = ctx.createGain(); g3.gain.value = 0.25; o3.connect(g3).connect(f);
+    o1.connect(f);
+    // rung lắc của máy nổ (tiếng "brừm brừm")
+    const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.type = "square"; lfo.frequency.value = 11; lg.gain.value = 0.12; lfo.connect(lg).connect(g.gain);
+    const nz = ctx.createBufferSource(), nf = ctx.createBiquadFilter(), ng = ctx.createGain();
+    nz.buffer = noiseBuf(ctx); nz.loop = true; nf.type = "bandpass"; nf.frequency.value = 900; nf.Q.value = 0.8; ng.gain.value = 0;
+    nz.connect(nf).connect(ng).connect(n.sfx);
+    for (const o of [o1, o2, o3, lfo]) o.start(); nz.start();
+    let dead = false;
+    return {
+      set: (rpm, load = 0.5, cough = 0, on = true) => {
+        if (dead) return;
+        const t = ctx.currentTime, hz = 34 + rpm * 70 + (cough > 0 && Math.random() < cough * 0.3 ? -18 : 0);
+        o1.frequency.setTargetAtTime(hz, t, 0.06); o2.frequency.setTargetAtTime(hz / 2, t, 0.06); o3.frequency.setTargetAtTime(hz * 2.01, t, 0.06);
+        lfo.frequency.setTargetAtTime(7 + rpm * 26, t, 0.1);
+        f.frequency.setTargetAtTime(260 + rpm * 1100 + load * 500, t, 0.08);
+        g.gain.setTargetAtTime(on ? (0.05 + load * 0.07 + rpm * 0.05) * STORY_VOLUME.sfx * (cough > 0 && Math.random() < cough * 0.25 ? 0.2 : 1) : 0, t, 0.08);
+        ng.gain.setTargetAtTime(on ? (0.02 + rpm * 0.05) * STORY_VOLUME.sfx : 0, t, 0.1);
+        nf.frequency.setTargetAtTime(500 + rpm * 1600, t, 0.1);
+      },
+      stop: () => {
+        if (dead) return; dead = true;
+        const t = ctx.currentTime; g.gain.setTargetAtTime(0, t, 0.15); ng.gain.setTargetAtTime(0, t, 0.15);
+        setTimeout(() => { try { for (const o of [o1, o2, o3, lfo, nz]) o.stop(); g.disconnect(); ng.disconnect(); } catch { /* đã tắt */ } }, 900);
+      },
+    };
+  }
+  /** Rồ ga / đề máy */
+  ignition(sound) { if (!this.ok(sound)) return; for (let i = 0; i < 3; i++) { this.burst(0.08, 0.25, "lowpass", 600, 200, i * 0.13, 1); this.thump(60, 40, 0.1, 0.25, i * 0.13); } this.tone(55, 0.7, "sawtooth", 0.08, 0.42, 2.4); this.burst(0.6, 0.35, "lowpass", 800, 1800, 0.42, 1); }
+  /** Lốp rít trên đường ướt */
+  skid(sound, v = 1) { if (!this.ok(sound)) return; this.burst(0.35, 0.18 * v, "bandpass", 2600, 1800, 0, 6, 0.02); this.burst(0.3, 0.12 * v, "bandpass", 1900, 2400, 0.04, 5, 0.02); }
+  /** Còi xe */
+  horn(sound) { if (!this.ok(sound)) return; this.tone(415, 0.5, "square", 0.08); this.tone(523, 0.5, "square", 0.06); }
+  /** Xe húc trúng người: thịch + xương gãy + bắn tóe */
+  ram(sound, v = 1) {
+    if (!this.ok(sound)) return;
+    this.thump(95, 38, 0.22, 0.75 * v); this.burst(0.06, 0.6 * v, "lowpass", 1600, 300, 0, 1, 0.002);
+    for (let i = 0; i < 3; i++) this.burst(0.02, rnd(0.25, 0.4) * v, "bandpass", rnd(2400, 3800), 0, 0.01 + i * rnd(0.012, 0.03), 5);   // rắc rắc
+    this.burst(0.22, 0.3 * v, "bandpass", 900, 400, 0.03, 1.4, 0.01);   // tóe ướt
+  }
+  /** Kim loại va đập (đâm tường, đâm cổng) */
+  metal(sound, v = 1) {
+    if (!this.ok(sound)) return;
+    this.thump(80, 30, 0.45, 0.9 * v); this.burst(0.08, 0.9 * v, "lowpass", 2600, 400, 0, 0.8, 0.001);
+    for (let i = 0; i < 4; i++) this.tone(rnd(300, 900), rnd(0.3, 0.8), "triangle", 0.05 * v, i * 0.02, rnd(0.6, 0.9));   // tôn rung
+    this.burst(0.6, 0.35 * v, "bandpass", 1300, 500, 0.02, 1, 0.005);
+  }
+  /** Kính vỡ */
+  glass(sound, v = 1) { if (!this.ok(sound)) return; for (let i = 0; i < 9; i++) this.burst(0.05, rnd(0.12, 0.28) * v, "highpass", rnd(3500, 6500), 0, i * rnd(0.01, 0.05), 2); this.burst(0.3, 0.2 * v, "highpass", 5000, 0, 0.05, 1); }
+  /** Lửa cháy lép bép */
+  crackle(sound, v = 1) { if (!this.ok(sound)) return; for (let i = 0; i < 4; i++) this.burst(0.015, rnd(0.08, 0.2) * v, "bandpass", rnd(1500, 4000), 0, rnd(0, 0.3), 4); this.noise(0.4, 0.06 * v, "lowpass", 600, 200); }
+  /** Nổ lớn (bình xăng) */
+  boom(sound, v = 1) { if (!this.ok(sound)) return; this.burst(0.05, 1.2 * v, "lowpass", 4000, 300, 0, 0.7, 0.001); this.thump(70, 22, 0.9, 1.1 * v); this.burst(1.2, 0.6 * v, "lowpass", 900, 60, 0.02, 0.7, 0.01); for (let i = 0; i < 8; i++) this.burst(0.03, 0.15 * v, "bandpass", rnd(1500, 4000), 0, 0.3 + i * rnd(0.05, 0.15), 3); }
+  /** Thịt nát / nội tạng rơi bẹp */
+  splat(sound, v = 1) { if (!this.ok(sound)) return; this.burst(0.12, 0.35 * v, "lowpass", 700, 160, 0, 1.2, 0.004); this.burst(0.08, 0.2 * v, "bandpass", 1100, 500, 0.03, 2, 0.006); }
+  /** Cắn xé: tiếng thịt bị giật đứt + nhai */
+  tear(sound, v = 1) {
+    if (!this.ok(sound)) return;
+    this.burst(0.25, 0.45 * v, "bandpass", 1400, 600, 0, 1.6, 0.01); this.burst(0.15, 0.3 * v, "lowpass", 600, 200, 0.18, 1, 0.01);
+    for (let i = 0; i < 4; i++) this.burst(0.06, 0.18 * v, "bandpass", rnd(700, 1200), 0, 0.35 + i * 0.16, 2, 0.01);   // nhóp nhép
+  }
+  /** Cầu dao đóng: cạch nặng + điện rít lên */
+  breaker(sound, v = 1) { if (!this.ok(sound)) return; this.thump(140, 50, 0.18, 0.7 * v); this.burst(0.04, 0.6 * v, "bandpass", 1800, 0, 0, 3); this.tone(60, 1.4, "sawtooth", 0.05 * v, 0.05, 1); this.tone(120, 1.2, "square", 0.025 * v, 0.05, 1); }
+  /** Đèn tuýp mồi sáng: tách tách + ù */
+  tubeStart(sound, v = 1) { if (!this.ok(sound)) return; for (let i = 0; i < 3; i++) this.burst(0.01, 0.14 * v, "highpass", 3500, 0, i * rnd(0.05, 0.12), 2); this.tone(100, 0.35, "square", 0.012 * v, 0.2); }
+  /** Còi hú quân đội (lên xuống) */
+  siren(sound, secs = 3) { if (!this.ok(sound)) return; for (let i = 0; i < secs / 0.9; i++) { this.tone(700, 0.45, "sawtooth", 0.035, i * 0.9, 1.5); this.tone(1050, 0.45, "sawtooth", 0.03, i * 0.9 + 0.45, 0.67); } }
+  /** Bình xịt khử trùng / súng phun */
+  spray(sound, dur = 1.2) { if (!this.ok(sound)) return; this.noise(dur, 0.22, "highpass", 2200, 3000, 0, 0.6); }
+  /** Ruồi vo ve */
+  flies(sound, v = 0.4) { if (!this.ok(sound)) return; this.tone(rnd(180, 240), 0.9, "sawtooth", 0.012 * v, 0, rnd(0.9, 1.15)); this.tone(rnd(230, 300), 0.7, "sawtooth", 0.008 * v, 0.2, rnd(0.9, 1.1)); }
+
   stop() {
     const n = this.n;
     this.n = null;

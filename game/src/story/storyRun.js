@@ -24,6 +24,14 @@ import { FACE_LINES } from "../../story/faces.js";
 import { preloadFaces } from "./storyUI.js";
 import { ALLY, allyThink, allyHurt, drawAllyGear, drawAllyShots, readyAlly } from "./allies.js";
 import { RECAPS } from "../../story/chapters.js";
+import { Vehicle, Gate, Shutter, CAR_CFG } from "./vehicle.js";
+import { Gore, GORE } from "./gore.js";
+import { CORPSE_CFG, DECAL_CFG, BLOOD_FX } from "../juice.js";
+
+/** 9.2: mức máu me của phòng theo chương (0 = sạch · 3 = kinh hoàng) — phòng tự ghi `gore` thì theo phòng */
+const GORE_BY_CH = { ch1: 1, ch2: 0, ch3: 2, ch4: 2, ch5: 2, ch6: 2, ch7: 3, ch7b: 3, ch8: 3 };
+/** 9.2: cốt truyện giữ xác + vết máu rất lâu (thế giới ngày càng ngập máu) — trả lại khi rời chế độ */
+const STORY_GORE_CFG = { corpse: { max: 90, lie: 900 }, decal: { max: 320, maxDrops: 420, life: 1200, dropLife: 900 }, blood: { kill: 18 } };
 
 /** >>> CHỈNH CẢM GIÁC CHƠI CỐT TRUYỆN */
 export const STORY_CFG = {
@@ -357,6 +365,7 @@ export class StoryRun {
     this.chaserT = -1;
     this.surviveT = 0; this.surviveLabel = "";
     this.raids = []; this.safe = false; this.retargetT = 0; this.line = null; this.camFocus = null; this.cine = 0; this.cineTo = 0; this.slowT = 0; this.meCap = 2; this.dread = 0; this.lineMove = null;
+    this.gore = new Gore(this); this.cars = []; this.gates = []; this.tracers = []; this.walls = []; this.shutters = [];
   }
 
   get def() { return this.ch.maps[this.mapId]; }
@@ -403,13 +412,17 @@ export class StoryRun {
   makeWorld(mapId = this.S.map) {
     this.mapId = mapId;
     this.S.map = mapId;
-    return new StoryWorld(this.ch.maps[mapId], this.game.assets.images);
+    const def = this.ch.maps[mapId];
+    return new StoryWorld({ ...def, gore: def.gore ?? (def.day || this.memory ? 0 : GORE_BY_CH[this.ch.id] ?? 1) }, this.game.assets.images);
   }
   /** Gọi sau khi game.reset dựng xong người chơi: trang bị, vị trí, đồ vật, mở màn */
   begin() {
     const g = this.game, p = this.player, S = this.S;
     this.ui.show();
-    preloadFaces();   // khuôn mặt anime của cả lớp
+    preloadFaces();
+    // 9.2: xác + máu nằm lại lâu
+    this.goreBackup = { c: { max: CORPSE_CFG.max, lie: CORPSE_CFG.lie }, d: { max: DECAL_CFG.max, maxDrops: DECAL_CFG.maxDrops, life: DECAL_CFG.life, dropLife: DECAL_CFG.dropLife }, b: { kill: BLOOD_FX.kill } };
+    if (GORE.on) { Object.assign(CORPSE_CFG, STORY_GORE_CFG.corpse); Object.assign(DECAL_CFG, STORY_GORE_CFG.decal); Object.assign(BLOOD_FX, STORY_GORE_CFG.blood); }   // khuôn mặt anime của cả lớp
     this.soundHook = (name, vol) => this.audio.sfx(g.sound, name, vol);
     g.sound.hook = this.soundHook;
     this.ui.onBag = () => { if (!this.paused && !this.ended && !g.paused && !this.lockInput && !this.ui.busy) this.call([(s) => s.openInventory()], { free: true }); };
@@ -469,6 +482,8 @@ export class StoryRun {
     this.motes = []; this.critters = []; this.critT = 4 + Math.random() * 8;
     this.barks = []; this.barkT = 14 + Math.random() * 12; this.doorsOpen = [];
     this.raids = []; this.safe = false; this.retargetT = 0; this.line = null; this.camFocus = null; this.cine = 0; this.cineTo = 0; this.slowT = 0; this.meCap = 2; this.dread = 0; this.lineMove = null;
+    for (const c of this.cars ?? []) c.stop();
+    this.cars = []; this.gates = []; this.tracers = []; this.walls = []; this.shutters = []; this.gore?.clear(); p.inCar = null; p.onRoof = null;
     const killed = new Set(this.S.killed[this.mapId] ?? []);
     for (const [key, od] of Object.entries(def.objects ?? {})) {
       const mk = w.markers[key];
@@ -564,6 +579,7 @@ export class StoryRun {
     const e = Enemy.obtain(kind, x, y, { hpMul: (this.ch.zombieHp ?? 2.2) * (o.hp ?? 1), speedMul: (this.ch.zombieSpeed ?? 1) * (o.speed ?? 1), dmgBonus: 0 }, g.actorSprites);
     e.story = { id: o.id ?? null, hx: x, hy: y, wander: o.wander !== false, t: rand(0.5, 2.5), seen: false, tag: o.tag ?? null, immortal: !!o.immortal, chaser: !!o.chaser, onDie: o.onDie ?? null, hold: !!o.hold };
     e.passive = !o.aggro;
+    e.noCorpse = false; e.corpseKnock = null; e.lastHead = false; e.clawT = 0;   // (đối tượng dùng lại từ pool)
     if (o.boss) e.boss = true;   // hiện thanh máu trùm
     e.goalX = x; e.goalY = y;
     if (!o.rise) e.spawnTime = 0;
@@ -661,7 +677,7 @@ export class StoryRun {
       if (t.dead || t.pose || !fs.includes(t)) { e.tgt = null; continue; }
       e.biteCD = (e.biteCD ?? 0) - dt;
       const rr = e.radius + 7;
-      if (e.biteCD <= 0 && e.canHurt && (t.x - e.x) ** 2 + (t.y - e.y) ** 2 < rr * rr) { e.biteCD = ALLY.biteCD; allyHurt(this, t, e); }
+      if (e.biteCD <= 0 && e.canHurt && !t.shield && (t.x - e.x) ** 2 + (t.y - e.y) ** 2 < rr * rr) { e.biteCD = ALLY.biteCD; allyHurt(this, t, e); }
     }
     if (!busy) return;
     // đang đánh nhau: tách nhẹ những người đứng quá sát nhau
@@ -882,6 +898,8 @@ export class StoryRun {
     n.life.look = p; n.life.lookT = 0;
   }
   onPlayerHurt() {
+    this.gore?.screenHit(0.6 + Math.random() * 0.4);
+    this.audio.tear?.(this.game.sound, 0.7);
     if (this.lifeT - (this.hurtBarkT ?? -99) < 8) return;
     const fs = this.npcs.filter((n) => n.follow && !n.dead && !n.leaving);
     if (!fs.length) return;
@@ -1178,6 +1196,7 @@ export class StoryRun {
 
   // ---------------------------------------------------------------- TƯƠNG TÁC (E)
   findInteract(p) {
+    if (p?.inCar) return null;
     if (this.busy || this.paused) return null;
     let best = null, bd = STORY_CFG.interactR ** 2, fBest = null, fd = STORY_CFG.interactR ** 2;
     for (const o of this.objs) {
@@ -1383,8 +1402,10 @@ export class StoryRun {
       if (this.nextBolt <= 0) { this.nextBolt = rand(...cfg.boltEvery); this.bolt = 1; this.audio.thunder(g.sound, rand(0.3, 1.2)); this.react(p.x, p.y, { r: 400, hop: 1.5, emote: false, look: false, some: 0.35 }); }
     }
     this.bolt = Math.max(0, this.bolt - dt * 2.5);
+    if (this.darkTo != null && this.def) { this.def.dark += (this.darkTo - this.def.dark) * Math.min(1, dt * 1.6); if (Math.abs(this.def.dark - this.darkTo) < 0.005) { this.def.dark = this.darkTo; this.darkTo = null; } }
     for (const L of this.world.lamps) {
       if (L.mode === "flicker") { L.ft = (L.ft ?? 0) - dt; if (L.ft <= 0) { L.on = !L.on; L.ft = L.on ? rand(0.4, 3.5) : rand(0.04, 0.25); } }
+      else if (L.mode === "start") { L.st = (L.st ?? 0) + dt; const u = L.st; L.on = (u > 0.04 && u < 0.09) || (u > 0.17 && u < 0.21) || (u > 0.3 && u < 0.36) || u > 0.5; if (u > 0.55) L.mode = "on"; }   // 9.2: đèn tuýp mồi sáng
       else L.on = L.mode === "on";
     }
     // kẻ đuổi theo bám theo qua cửa
@@ -1424,6 +1445,17 @@ export class StoryRun {
       if ((this.dreadBeat = (this.dreadBeat ?? 0) - dt) <= 0) { this.dreadBeat = 0.75 - Math.min(0.35, this.dread * 0.06); this.audio.heartbeat?.(g.sound, 0.5 + this.dread * 0.08); }
     }
     for (const n of this.npcs) n.update(dt, p, this.world, this);
+    // 9.2: xe cộ · cổng · bức tường người · máu thịt · vệt đạn
+    for (const c of this.cars) c.update(dt);
+    for (const gt of this.gates) gt.update(dt);
+    for (const sh of this.shutters) sh.update(dt);
+    this.tickWalls(dt);
+    this.tickRail(dt);
+    if (this.camFocus?.track) { const q = this.camFocus.track; this.camFocus.x = q.x + (q.vx ?? 0) * 0.25; this.camFocus.y = q.y - (q.o ? 14 : 6); }
+    if (this.noDie && p.hp < 1) p.hp = 1;
+    this.gore.update(dt);
+    for (const t of this.tracers) t.t += dt;
+    if (this.tracers.length) this.tracers = this.tracers.filter((t) => t.t < t.life);
     for (const o of this.objs) o.t += dt;
     if (this.later.length) {
       const now = this.later.filter((o) => this.test(o.def) && !this.S.taken[o.id]);
@@ -1475,7 +1507,8 @@ export class StoryRun {
     const p = this.player, F = STORY_CFG.flashlight, w = this.world, t = this.game.time;
     const base = this.def.dark ?? 0.9;
     w.biome.light.alpha = Math.max(0.08, base * (1 - this.bolt * 0.75));
-    if (p && !this.def.noTorch) {
+    if (p && p.inCar) { /* 9.2: ngồi trong xe — đèn pha của xe thay đèn pin */ }
+    else if (p && !this.def.noTorch) {
       add(p.x, p.cy, F.ring, null, 0.95, 0);
       const flick = Math.random() < 0.004 ? 0.25 : 1;
       add(p.x + Math.cos(p.aim) * 5, p.cy + Math.sin(p.aim) * 5, F.range, "#fff2c0", flick, 0.07, { ang: p.aim, spread: F.spread });
@@ -1483,6 +1516,8 @@ export class StoryRun {
     // (lửa đầu nòng của các bạn: PremiumFx.lights — chỉ sáng quanh nòng)
     for (const L of w.lamps) if (L.on && cam.inView(L.x, L.y, L.r)) add(L.x, L.y, L.r * (0.97 + Math.sin(t * 9 + L.seed) * 0.03), L.color, L.a, 0.12);
     for (const o of this.objs) if (o.def.corpse && cam.inView(o.spot.x, o.spot.y, 40)) add(o.spot.x + 8, o.spot.y + 2, 40, "#fff2c0", 0.7, 0.1);   // đèn pin của người chết văng ra, vẫn còn sáng
+    for (const c of this.cars) if (cam.inView(c.x, c.y, 260)) c.lightsInto(add);
+    for (const t of this.tracers) if (t.t < 0.05) add(t.x0, t.y0, 50, "#ffb04a", 0.9, 0.3);
     for (const s of this.signs ?? []) if (cam.inView(s.x, s.y, 30) && !(s.broken && Math.sin(t * 17 + s.x) > 0.6)) add(s.x, s.y + 4, 30, "#45f0b0", 0.55, 0.22);   // bảng LỐI THOÁT
     for (const f of w.furniture) {
       if (f.kind === "vending" && cam.inView(f.x, f.y, 40)) add(f.x + 8, f.y - 4, 34, "#9ad8ff", 0.55, 0.18);
@@ -1501,6 +1536,7 @@ export class StoryRun {
   // ---------------------------------------------------------------- VẼ
   drawGround(c) {
     const t = this.game.time;
+    this.gore.drawGround(c, this.game.camera);
     for (const o of this.objs) {
       const tp = o.def.type;
       if (o.def.hidden) continue;
@@ -1524,8 +1560,19 @@ export class StoryRun {
     for (const f of this.furn) if (cam.inView(f.x, f.y, 60)) list.push(f);
     for (const n of this.npcs) if (n.dead || n.follow || this.test(n.o.def)) list.push(n);
     for (const r of this.critters ?? []) list.push({ x: r.x, y: r.y, draw: (c) => drawRat(c, r) });
+    for (const v of this.cars) if (cam.inView(v.x, v.y, 60)) list.push(v.actor());
+    for (const gt of this.gates) list.push(gt.actor());
+    for (const sh of this.shutters) list.push(sh.actor());
   }
+  /** 9.2: lớp trên người (vẫn bị bóng tối che): mảnh thịt đang bay, ruồi */
+  drawAir(c) { this.gore.drawAir(c, this.game.camera); }
   drawOverlay(c) {
+    for (const v of this.cars) v.drawFx(c);
+    if (this.tracers.length) {
+      c.save(); c.globalCompositeOperation = "lighter";
+      for (const t of this.tracers) { const k = 1 - t.t / t.life; c.strokeStyle = `rgba(255,214,140,${0.85 * k})`; c.lineWidth = 1; c.beginPath(); c.moveTo(Math.round(t.x0) + 0.5, Math.round(t.y0) + 0.5); c.lineTo(Math.round(t.x1) + 0.5, Math.round(t.y1) + 0.5); c.stroke(); }
+      c.restore();
+    }
     this.drawAmbient(c);
     drawAllyShots(c, this.npcs);
     this.drawLife(c);
@@ -1586,6 +1633,16 @@ export class StoryRun {
       c.fillStyle = "#2a0e14"; c.fillRect(bx, by + 9, bw, 4);
       c.fillStyle = "#c82a3a"; c.fillRect(bx, by + 9, Math.round(bw * Math.max(0, boss.hp / boss.maxHp)), 4);
     }
+    // 9.2: đang lái xe: thanh "XE" + số xác đã cán
+    const car = p.inCar;
+    if (car) {
+      const bw = 120, bx = Math.round(W / 2 - bw / 2), by = H - 22, k2 = Math.max(0, car.hp / car.maxHp);
+      c.fillStyle = "rgba(6,4,10,0.75)"; c.fillRect(bx - 3, by - 11, bw + 6, 20);
+      c.font = "8px monospace"; c.textAlign = "left"; HUD.text(c, car.K.name.toUpperCase(), bx, by - 10, "#e8d8c8");
+      c.textAlign = "right"; HUD.text(c, `XÁC: ${car.kills}`, bx + bw, by - 10, "#ff7060"); c.textAlign = "left";
+      c.fillStyle = "#2a0e14"; c.fillRect(bx, by, bw, 5);
+      c.fillStyle = k2 > 0.5 ? "#c8c0a0" : k2 > 0.25 ? "#e0902a" : Math.sin(g.time * 10) > 0 ? "#ff3a2a" : "#a01822"; c.fillRect(bx, by, Math.round(bw * k2), 5);
+    }
     // đếm giờ cầm cự
     const timer = this.surviveT > 0 ? `${this.surviveLabel} ${fmtT(Math.ceil(this.surviveT))}` : "";
     c.restore();
@@ -1595,6 +1652,7 @@ export class StoryRun {
   }
   /** Hiệu ứng toàn màn hình (đè lên HUD) */
   drawScreen(c, W, H) {
+    if (this.vignette.width !== W || this.vignette.height !== H) { this.vignette = makeVignette(W, H, 0.78); this.grain = Array.from({ length: 4 }, () => makeGrain(W, H)); }   // 9.2: khung rộng
     if (this.memory) {   // ký ức: ấm, mờ, hạt phim dày
       c.fillStyle = "rgba(255,196,128,0.14)"; c.fillRect(0, 0, W, H);
       c.globalAlpha = 0.6; c.drawImage(this.vignette, 0, 0); c.globalAlpha = 0.1; c.drawImage(this.grain[(this.game.time * 12 | 0) & 3], 0, 0); c.globalAlpha = 1;
@@ -1609,6 +1667,7 @@ export class StoryRun {
       c.drawImage(this.redVig ??= (() => { const v = document.createElement("canvas"); v.width = W; v.height = H; const x = v.getContext("2d"), gr = x.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, W * 0.62); gr.addColorStop(0, "rgba(120,0,0,0)"); gr.addColorStop(1, "rgba(150,0,0,1)"); x.fillStyle = gr; x.fillRect(0, 0, W, H); return v; })(), 0, 0, W, H);
       c.globalAlpha = 1;
     }
+    this.gore.drawScreen(c, W, H);   // 9.2: máu bắn lên màn hình
     if (this.cine > 0.01) {   // khung điện ảnh
       const h = Math.round(H * 0.11 * (1 - (1 - this.cine) ** 3));
       c.fillStyle = "#000"; c.fillRect(0, 0, W, h); c.fillRect(0, H - h, W, h);
@@ -1649,11 +1708,65 @@ export class StoryRun {
     this.audio.stop();
     this.ui.showEnding({ ...info, title: this.fmt(info.title), text: this.fmt(info.text), lines: (info.lines ?? []).map((s) => this.fmt(s)) }, () => this.game.goMenu("title"));
   }
-  stop() { this.aborted = true; this.audio.stop(); this.ui.hide(); AMMO.pool = null; if (this.game.sound.hook === this.soundHook) this.game.sound.hook = null; }
+  stop() {
+    for (const c of this.cars) c.stop();
+    if (this.goreBackup) { Object.assign(CORPSE_CFG, this.goreBackup.c); Object.assign(DECAL_CFG, this.goreBackup.d); Object.assign(BLOOD_FX, this.goreBackup.b); this.goreBackup = null; }
+    if (this.player) this.player.inCar = null;
+    this.aborted = true; this.audio.stop(); this.ui.hide(); AMMO.pool = null; if (this.game.sound.hook === this.soundHook) this.game.sound.hook = null; }
   /** Số người trong 33 bạn cùng lớp còn sống (theo những gì người chơi đã chứng kiến) */
   aliveCount() { return 33 - Object.keys(this.G.dead ?? {}).filter((id) => CLASS33.has(id)).length; }
   /** Gọi 1 lệnh kịch bản từ trong hàm: s.op("npcAt", 3, 4, "phong") */
   op(name, ...a) { const f = OPS[name]; if (!f) { console.warn("Lệnh kịch bản lạ:", name); return; } return f.apply(this, a); }
+  /** 9.2: vị trí của 1 thứ: "điểm đánh dấu" | [cột, hàng] | "id người" | "car:key" | { x, y } -> { x, y, car?, npc? } */
+  atXY(at, live = false) {
+    if (at && typeof at === "object" && !Array.isArray(at)) return at;
+    if (Array.isArray(at)) return { x: at[0] * T + T / 2, y: at[1] * T + T - 3 };
+    if (typeof at === "string" && at.startsWith("car:")) { const v = this.findCar(at.slice(4)); if (v) return { x: v.x, y: v.y, car: v }; }
+    const n = typeof at === "string" ? this.npcs.find((q) => !q.gone && (q.o.key === at || q.o.def.char === at)) : null;
+    if (n) return { x: n.x, y: n.y, npc: n };
+    if (at === "me") return { x: this.player.x, y: this.player.y };
+    const m = this.world.markers[at];
+    return m ? this.world.spotOf(m) : { x: this.player.x, y: this.player.y };
+  }
+  findCar(key) { return this.cars.find((c) => c.key === key) ?? null; }
+  /** 9.2: zombie đổ ra liên tục phía trước (hoặc vây quanh) chiếc xe */
+  tickRail(dt) {
+    const R = this.rh;
+    if (!R) return;
+    const v = this.findCar(R.key);
+    if (!v) return;
+    R.t += dt;
+    if ((R.next -= dt) > 0) return;
+    const live = this.liveTagged(R.tag).length, max = R.max + R.ramp * R.t;
+    R.next = rand(R.every[0], R.every[1]) / (1 + R.ramp * R.t * 0.02);
+    if (live >= max) return;
+    const n = Math.round(rand(R.burst[0], R.burst[1]));
+    const cam = this.game.camera, W = this.world;
+    for (let i = 0; i < n; i++) {
+      let x, y;
+      if (R.around) {   // vây quanh: ngoài rìa màn hình, cả hai phía
+        const side = Math.random() < 0.5 ? -1 : 1;
+        x = v.x + side * (cam.w / 2 + rand(10, 60)); y = rand(R.y0, R.y1);
+      } else { x = v.x + (v.rail?.dir ?? 1) * (R.ahead + rand(0, 140)); y = rand(R.y0, R.y1); }
+      if (!W.walkable(x, y, 5)) continue;
+      const e = this.spawnZombie(Math.random() < R.runners ? "zRunner" : "zWalker", x, y, { aggro: true, rise: false, tag: R.tag, hp: 0.8 });
+      e.spawnTime = 0.1;
+    }
+  }
+  /** 9.2: "bức tường người" (lệnh wallHold): zombie dồn ứ lại trước mặt người đang chặn */
+  tickWalls(dt) {
+    if (!this.walls.length) return;
+    for (const W of this.walls) {
+      const n = W.n;
+      if (!n || n.dead) continue;
+      const sx = W.side === "left" ? -1 : 1, lim = W.x + sx * 9;
+      n.faceLeft = sx < 0;
+      for (const e of this.game.enemies) {
+        if (e.dead || !e.story || Math.abs(e.y - n.y) > 56) continue;
+        if ((e.x - lim) * sx < 0) { e.x = lim; if (e.kx * sx < 0) e.kx = 0; }
+      }
+    }
+  }
   findNpc(ref) { return this.npcs.find((n) => !n.dead && !n.leaving && (n.o.key === ref || n.o.def.char === ref)) ?? null; }
 
   // ---------------------------------------------------------------- TÌM ĐƯỜNG (người đi vòng qua bàn ghế)
@@ -1923,8 +2036,9 @@ const OPS = {
   /** ["cam", "mốc" | [cột, hàng] | null, tốc độ] — máy quay lia tới một chỗ (null: trở về người chơi) */
   cam(at = null, k = 0.5) {
     if (at == null) { this.camFocus = null; return; }
+    if (typeof at === "string" && at.startsWith("car:")) { const v = this.findCar(at.slice(4)); if (v) { this.camFocus = { x: v.x, y: v.y, k, track: v }; return; } }
     const m = Array.isArray(at) ? { x: at[0] * T + T / 2, y: at[1] * T + T / 2 } : this.world.markers[at] ? this.world.spotOf(this.world.markers[at]) : this.findNpc(at);
-    if (m) this.camFocus = { x: m.x, y: m.y - (m.o ? 14 : 0), k };
+    if (m) this.camFocus = { x: m.x, y: m.y - (m.o ? 14 : 0), k, track: m.o ? m : null };
   },
   /** ["slow", giây, tốc độ] — quay chậm */
   slow(t = 0.8, k = 0.35) { this.slowmo(t, k); },
@@ -2194,6 +2308,8 @@ const OPS = {
     if (n.o.def.follow) this.S.party = this.S.party.filter((id) => id !== n.o.def.char);
     n.o.def = { ...n.o.def, follow: false, event: null };
     this.game.blood?.spray?.("red", n.x, n.y, 10, Math.random() * Math.PI * 2, 18, 1.1);
+    if (how === "bite" || how === "maul") { this.gore?.maul(n.x, n.y); this.audio.tear?.(this.game.sound, 0.8); }
+    if (how === "shot") { this.gore?.burst(n.x, n.y, 14, Math.random() * Math.PI * 2, 6, 0.8); this.game.decals?.addPool("red", n.x + 6, n.y + 1, 1.5, 3); }
     if (how !== "quiet") this.audio.scream?.(this.game.sound);
     this.react(n.x, n.y, { r: 260, me: (this.player.x - n.x) ** 2 + (this.player.y - n.y) ** 2 < 200 * 200 });
     this.game.shake(0.2, 2);
@@ -2302,6 +2418,279 @@ const OPS = {
   end(info) { this.complete(info); return STOP; },
   /** ["ending", "good" | "normal" | "bad_alone" | "bad_sacrifice", { title, text, lines }] — kết thúc câu chuyện */
   ending(kind, info) { this.finale(kind, info); return STOP; },
+
+  // ================================================================ 9.2: XE CỘ · PHÁ TƯỜNG · CỔNG · BẮN · MÁU ME · ĐIỆN
+  /** ["car", "key", "van"|"pickup"|"truck"|"ambulance"|"jeep"|"sedan", điểm | [cột, hàng], góc độ (0 = sang phải, 90 = xuống), { color, lights, siren, flood (độ), hp, solid, ghost }] */
+  car(key, kind, at, deg = 0, o = {}) {
+    const q = this.atXY(at);
+    const v = new Vehicle(this, key, kind, q.x + (o.dx ?? 0), q.y + (o.dy ?? 0), (deg * Math.PI) / 180, { ...o, flood: o.flood != null ? (o.flood * Math.PI) / 180 : null });
+    if (o.engine) v.engineOn = true;
+    this.cars.push(v);
+  },
+  carGone(key) { const v = this.findCar(key); if (!v) return; v.stop(); v.removeSolid(); this.cars = this.cars.filter((c) => c !== v); },
+  /** ["carPath", "key", [[cột, hàng, tốc độ?, [lệnh khi tới]?], ...], { wait, ghost, lights, max }] — xe tự chạy theo đường (kịch bản) */
+  carPath(key, pts, o = {}) {
+    const v = this.findCar(key);
+    if (!v) return;
+    v.removeSolid(); v.driver = "ai"; v.engineOn = true;
+    if (o.ghost !== undefined) v.ghost = o.ghost;
+    if (o.lights !== undefined) v.lights = o.lights;
+    v.path = pts.map(([c, r, sp, fn, rr]) => ({ x: c * T + T / 2, y: r * T + T / 2, v: sp ?? 170, r: rr, fn: typeof fn === "function" ? fn : fn ? () => OPS.bg.call(this, fn) : null }));
+    if (o.wait === false) return;
+    return new Promise((res) => { let done = false; const fin = () => { if (!done) { done = true; res(); } }; v.onPath = fin; this.timers.push({ t: o.max ?? 25, res: fin }); });
+  },
+  /** ["carDrive", "key"] — người chơi lên xe và lái (WASD / cần gạt = hướng muốn đi, SPACE = phanh tay) */
+  carDrive(key) {
+    const v = this.findCar(key);
+    if (!v) return;
+    v.removeSolid(); v.driver = "player"; v.engineOn = true; v.lights = true; v.ghost = false; v.path = null;
+    const p = this.player; p.inCar = v; p.x = v.x; p.y = v.y;
+    this.audio.ignition?.(this.game.sound);
+  },
+  /** ["carExit", "key"] — bước ra khỏi xe (ra phía có chỗ trống) */
+  carExit(key) {
+    const v = this.findCar(key), p = this.player;
+    if (!v) return;
+    if (p.inCar === v) p.inCar = null;
+    v.driver = null; v.input.dx = v.input.dy = 0;
+    for (const side of [-1, 1, 0]) {
+      const [x, y] = side ? v.pt(4, side * (v.W / 2 + 9)) : v.pt(-v.L / 2 - 10, 0);
+      if (this.world.walkable(x, y, 5)) { p.x = x; p.y = y; break; }
+    }
+    p.vx = p.vy = 0;
+    v.addSolid();
+  },
+  /** ["carWait", "key", { kills, below (máu % dưới mức), secs, dead }] — chờ tới khi đủ điều kiện (cái nào tới trước) */
+  async carWait(key, o = {}) {
+    const v = this.findCar(key);
+    if (!v) return;
+    let t = 0;
+    while (!this.aborted) {
+      if (o.kills != null && v.kills >= o.kills) return;
+      if (o.below != null && v.hp / v.maxHp <= o.below) return;
+      if (o.dead && v.dead) return;
+      if (o.x != null && v.x >= o.x) return;
+      if (o.secs != null && t >= o.secs) return;
+      if (o.near && (v.x - o.near[0] * T - 8) ** 2 + (v.y - o.near[1] * T - 8) ** 2 < (o.r ?? 40) ** 2) return;
+      await this.wait(0.1); t += 0.1;
+    }
+  },
+  carHurt(key, n = 10) { const v = this.findCar(key); if (v) v.hp = Math.max(0, v.hp - n); },
+  carBoom(key) { this.findCar(key)?.explode(); },
+  /** ["carSet", "key", { lights, siren, engineOn, armor, maxV, flood (độ), driver, vx, vy }] */
+  carSet(key, o = {}) {
+    const v = this.findCar(key);
+    if (!v) return;
+    const q = { ...o };
+    if (q.flood != null) q.flood = (q.flood * Math.PI) / 180;
+    if (q.flood === false) q.flood = null;
+    Object.assign(v, q);
+    if (o.engineOn === false) { v.eng?.stop(); v.eng = null; }
+  },
+  /** ["breach", cột0, hàng0, cột1, hàng1, hướng độ] — phá thủng tường: gạch đá văng, bụi mù, rung mạnh */
+  breach(c0, r0, c1, r1, deg = 0, quiet = false) {
+    const x0 = c0 * T, y0 = r0 * T, x1 = (c1 + 1) * T, y1 = (r1 + 1) * T;
+    this.world.breach(x0, y0, x1, y1);
+    this.furn = this.furn.filter((F) => this.world.furniture.includes(F.f));
+    this.nav = null;
+    if (quiet) return;
+    const a = (deg * Math.PI) / 180, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, pf = this.game.pfx;
+    for (let i = 0; i < 4; i++) pf?.burst(cx + rand(-8, 8), cy + rand(-8, 8), a, 24, ["#5a5650", "#7a7268", "#3a3a3c", "#a89878", "#2a2622"]);
+    for (let i = 0; i < 14; i++) pf?.smoke.push({ x: cx + rand(-14, 14), y: cy + rand(-10, 10), vx: Math.cos(a) * rand(10, 60), vy: Math.sin(a) * rand(10, 40) - rand(4, 14), r: rand(4, 7), gr: rand(10, 20), t: 0, life: rand(1.5, 3), a: rand(0.3, 0.45), col: "#a09888" });
+    this.audio.crash?.(this.game.sound, 1.3); this.audio.metal?.(this.game.sound, 0.7);
+    this.game.shake(0.7, 8); pf?.impact(0.08);
+    this.flashCol = "#fff0d8"; this.flashA = 0.4;
+    this.react(cx, cy, { r: 9999, hop: 2.5, me: true });
+  },
+  /** ["gateTiles", cột0, hàng, cột1, hướng độ, lực] — cổng sắt vẽ trên bản đồ (ký tự "!") bị húc tung: 2 cánh văng ra */
+  gateTiles(c0, r, c1, deg = 90, sp = 240, quiet = false) {
+    const x0 = c0 * T, y0 = r * T, x1 = (c1 + 1) * T, y1 = (r + 1) * T;
+    this.world.def.noRubble = true; this.world.breach(x0, y0, x1, y1); this.world.def.noRubble = false;
+    this.furn = this.furn.filter((F) => this.world.furniture.includes(F.f));
+    this.nav = null;
+    if (quiet) return;
+    const g = new Gate(this, x0, y1 - 2, x1 - x0);
+    g.key = `tiles${c0}`; this.gates.push(g);
+    OPS.gateBreak.call(this, g.key, deg, sp);
+  },
+  /** ["shutter", "key", cột, hàng0, hàng1, mở 0..1] — cửa cuốn chống cháy chắn ngang hành lang */
+  shutter(key, col, r0, r1, open = 0) { this.shutters = this.shutters.filter((q) => q.key !== key); this.shutters.push(new Shutter(this, key, col, r0, r1, open)); },
+  /** ["shutterTo", "key", mở 0..1, tốc độ] — kéo lên / hạ xuống (tốc độ: phần / giây; 0 = đóng sập) */
+  shutterTo(key, open, sp = 1.5) {
+    const q = this.shutters.find((x) => x.key === key);
+    if (!q) return;
+    q.to = open; q.sp = sp;
+    this.audio.gate?.(this.game.sound);
+  },
+  /** ["mist", ref | điểm | [cột, hàng], giây] — xịt thuốc khử trùng: sương trắng phủ kín */
+  mist(at, secs = 1.5) {
+    const q = this.atXY(at), pf = this.game.pfx;
+    this.audio.spray?.(this.game.sound, secs);
+    const n = Math.round(secs * 12);
+    for (let i = 0; i < n; i++) this.timers.push({ t: i / 12, res: () => pf?.smoke.push({ x: q.x + rand(-10, 10), y: q.y - rand(2, 10), vx: rand(-20, 20), vy: rand(-14, 2), r: rand(3, 5), gr: rand(10, 18), t: 0, life: rand(1.4, 2.6), a: rand(0.25, 0.4), col: "#dfe8e4" }) });
+  },
+  /** ["block", cột0, hàng0, cột1, hàng1] — chặn vô hình (không cho đi qua) */
+  block(c0, r0, c1, r1) { this.world.solids.push({ x: c0 * T, y: r0 * T, w: (c1 - c0 + 1) * T, h: (r1 - r0 + 1) * T, wall: true, low: true }); this.world.buildGrid(); this.nav = null; },
+  /** ["gate", "key", cột, hàng, số ô] — cổng sắt đóng kín (chặn đường) */
+  gate(key, c, r, cols) { const g = new Gate(this, c * T, r * T + T - 2, cols * T); g.key = key; this.gates.push(g); },
+  /** ["gateBreak", "key", hướng độ, lực] — cổng bị húc tung */
+  gateBreak(key, deg = 90, sp = 220) {
+    const g = this.gates.find((q) => q.key === key);
+    if (!g) return;
+    g.smash((deg * Math.PI) / 180, sp);
+    this.game.shake(0.6, 7); this.game.pfx?.impact(0.07); this.flashCol = "#ffffff"; this.flashA = 0.35;
+    this.react(g.x + g.w / 2, g.y, { r: 9999, hop: 2.5, me: true });
+  },
+  /** ["fire", "ai", đích (ref người | "car:key" | điểm | [cột, hàng]), số phát, { every, dmg, spread, vol, kill }] — bắn một loạt (kịch bản) */
+  async fire(ref, at, n = 6, o = {}) {
+    const sh = this.npcs.find((q) => !q.dead && !q.gone && (q.o.key === ref || q.o.def.char === ref));
+    if (!sh) return;
+    sh.arm = "gun";
+    sh.combat ??= { hp: 99, cd: 99, ammo: 30, reload: 0, down: 0, swing: 0, shot: null, alert: 1, aim: 0, warned: false, flashT: 0, stuck: 0, side: 1, kick: 0, swingA: 0 };
+    sh.combat.rifle = true;
+    for (let i = 0; i < n && !this.aborted; i++) {
+      const tg = this.atXY(at, true), C = sh.combat;
+      const sx = sh.x + (tg.x < sh.x ? -6 : 6), sy = sh.y - 12;
+      const tx = tg.x + rand(-(o.spread ?? 8), o.spread ?? 8), ty = tg.y - (tg.car ? 6 : 12) + rand(-(o.spread ?? 8), o.spread ?? 8) * 0.6;
+      const a = Math.atan2(ty - sy, tx - sx);
+      sh.faceLeft = tx < sh.x; C.alert = 2; C.aim = a; C.kick = 1; C.flashT = 0.05;
+      const mx = sx + Math.cos(a) * 14, my = sy + Math.sin(a) * 14;
+      this.tracers.push({ x0: mx, y0: my, x1: tx, y1: ty, t: 0, life: 0.07 });
+      this.game.pfx?.muzzle(mx, my, a, 1.1, true);
+      this.audio.gun?.("rifle", o.vol ?? 0.7);
+      if (tg.car) {
+        tg.car.hp = Math.max(o.minHp ?? 0, tg.car.hp - (o.dmg ?? 1.5));
+        this.game.pfx?.burst(tx, ty, a + Math.PI, 3, ["#ffd890", "#c8c8c0", "#5a5a60"]);
+        if (Math.random() < 0.3) this.audio.glass?.(this.game.sound, 0.35); else this.audio.bang?.(this.game.sound);
+        tg.car.blood = Math.min(3, tg.car.blood + 0.06);
+      } else if (tg.npc) {
+        this.game.pfx?.hit(tx, ty, a, false); this.game.blood?.spray("red", tg.npc.x, tg.npc.y, 12, a, 5, 0.9);
+      } else this.game.pfx?.burst(tx, ty, a + Math.PI, 2, ["#c8c0a0", "#6a6a70"]);
+      this.timers.push({ t: 0.06, res: () => { C.kick = 0; C.flashT = 0; } });
+      await this.wait(o.every ?? 0.09);
+    }
+    this.timers.push({ t: 1.2, res: () => { if (sh.combat) sh.combat.alert = 0; } });
+  },
+  /** ["gibs", ref | điểm | [cột, hàng], số mảnh, lực] — thịt nát văng tung tóe */
+  gibs(at, n = 12, power = 1) { const q = this.atXY(at); this.gore.burst(q.x, q.y, 10, -Math.PI / 2, n, power, Math.PI * 2); this.audio.splat?.(this.game.sound, 0.8); },
+  /** ["feed", ref, giây, { n }] — bị xâu xé: thịt, máu văng từng nhịp, tiếng nhai, co giật */
+  feed(ref, secs = 3) {
+    const n = this.npcs.find((q) => q.o.key === ref || q.o.def.char === ref);
+    if (!n) return;
+    const beats = Math.round(secs / 0.32);
+    n.convulse = 1;
+    this.gore.decals?.addPool("red", n.x + 4, n.y + 1, 2.2, secs);
+    for (let i = 0; i < beats; i++) this.timers.push({ t: i * 0.32 + rand(0, 0.12), res: () => {
+      if (this.aborted) return;
+      this.gore.burst(n.x + rand(-6, 6), n.y, rand(4, 10), rand(0, Math.PI * 2), 2 + ((Math.random() * 3) | 0), 0.55, 2.5, ["meat", "meat", "gut", "skin", "cloth"]);
+      if (i % 2 === 0) this.audio.tear?.(this.game.sound, 0.6);
+    } });
+    this.timers.push({ t: secs, res: () => { n.convulse = 0; } });
+  },
+  /** ["lightsOn", { from: [cột, hàng], gap, dark }] — đèn bật lần lượt từ gần tới xa (đèn tuýp mồi sáng tách tách) */
+  async lightsOn(o = {}) {
+    const w = this.world, f = o.from ? { x: o.from[0] * T + 8, y: o.from[1] * T + 8 } : this.player;
+    const lamps = w.lamps.slice().sort((a, b) => (a.x - f.x) ** 2 + (a.y - f.y) ** 2 - ((b.x - f.x) ** 2 + (b.y - f.y) ** 2));
+    this.audio.breaker?.(this.game.sound);
+    if (o.dark != null) this.darkTo = o.dark;
+    for (const L of lamps) {
+      if (this.aborted) return;
+      L.mode = "start"; L.st = 0;
+      this.audio.tubeStart?.(this.game.sound, 0.5);
+      await this.wait(o.gap ?? 0.16);
+    }
+  },
+  /** ["lamp", cột, hàng, { r, color, mode, a }] — thêm 1 bóng đèn */
+  lamp(c, r, o = {}) { this.world.lamps.push({ x: c * T + 8, y: r * T + 8, r: o.r ?? 80, color: o.color ?? "#f4f0e0", mode: o.mode ?? "on", seed: (c * 7 + r * 13) % 97, a: o.a ?? 0.85, on: o.mode !== "off" }); },
+  /** ["darkTo", mức] — trời / phòng sáng dần (hoặc tối dần) tới mức này */
+  darkTo(a) { this.darkTo = a; },
+  /** ["shove", ai, "left"|"right", lực] — người này xô bật đám zombie phía trước (cận chiến tay không / vai) */
+  shove(ref, dir = "left", k = 1) {
+    const n = this.findNpc(ref);
+    if (!n) return;
+    const sx = dir === "left" ? -1 : 1, g = this.game;
+    n.faceLeft = sx < 0; lifeHop(n.life, 2);
+    n.shoveT = 0.18;
+    let hit = 0;
+    for (const e of g.enemies) {
+      if (e.dead || !e.story) continue;
+      const dx = e.x - n.x, dy = e.y - n.y;
+      if (dx * sx < -6 || Math.abs(dx) > 44 * k || Math.abs(dy) > 30) continue;
+      e.kx += sx * (220 + Math.random() * 120) * k; e.ky += rand(-40, 40); e.stun?.(0.5); hit++;
+      g.pfx?.hit(e.cx, e.cy, sx > 0 ? 0 : Math.PI, false);
+    }
+    g.shake(0.15, 2 + hit * 0.3); this.audio.thump?.(90, 40, 0.18, 0.6); this.audio.flesh?.(0.7);
+    if (hit) g.pfx?.impact(0.04);
+  },
+  /** ["wallHold", ai | null, cột, "left"|"right"] — 1 người đứng chặn: zombie phía bên kia KHÔNG vượt qua được, dồn ứ lại (null = buông) */
+  wallHold(ref, col, side = "left") {
+    for (const W of this.walls) if (W.n) W.n.shield = false;
+    if (!ref) { this.walls = []; return; }
+    const n = this.findNpc(ref);
+    if (!n) return;
+    n.shield = true;
+    this.walls = [{ n, x: col * T + T / 2, side }];
+  },
+  /** ["bg", [lệnh...]] — chạy song song một chuỗi lệnh (không khóa người chơi; đổi phòng thì tự dừng) */
+  bg(steps) {
+    const m = this.mapId;
+    (async () => {
+      for (const st of steps) {
+        if (this.aborted || this.ended || this.mapId !== m) return;
+        if (typeof st === "function") { await st(this); continue; }
+        if (!Array.isArray(st)) continue;
+        const [op, ...a] = st, fn = OPS[op];
+        if (!fn) continue;
+        const r = fn.apply(this, a);
+        if (r && typeof r.then === "function") await r;
+      }
+    })().catch((e) => console.error("Lỗi kịch bản (bg)", e));
+  },
+  /** ["povTake", "id", [vũ khí...], { đạn }] — chuyển sang điều khiển 1 người khác (giữ lại đồ của nhân vật chính để trả lại sau) */
+  povTake(id, weapons = null, ammo = null) {
+    const p = this.player;
+    this.povBack ??= { weapons: p.weapons.slice(), slot: p.slot, ammo: { ...(AMMO.pool ?? {}) }, hp: p.hp, hero: this.S.hero ?? "me", party: this.S.party.slice() };
+    this.become(id, false);
+    if (weapons) OPS.loadout.call(this, weapons, ammo);
+  },
+  /** ["povReturn"] — trở lại làm nhân vật chính */
+  povReturn() {
+    const B = this.povBack, p = this.player;
+    if (!B) return;
+    this.povBack = null;
+    p.inCar = null; p.onRoof = null; p.hidden = false;
+    this.become(B.hero, false);
+    p.weapons = B.weapons; p.slot = B.slot; p.hp = Math.max(1, B.hp);
+    if (AMMO.pool) Object.assign(AMMO.pool, B.ammo);
+    this.S.party = B.party;
+  },
+  /** ["roof", "key" | null] — leo lên nóc xe (đứng trên đó bắn, không đi được) */
+  roof(key) {
+    const p = this.player, v = key ? this.findCar(key) : null;
+    if (p.onRoof) p.onRoof.roofer = false;
+    if (!v) { p.onRoof = null; return; }
+    if (p.inCar === v) { p.inCar = null; v.driver = null; }
+    if (!v.box) v.addSolid();
+    p.onRoof = v; v.roofer = true; p.roofDx = 0;
+    p.x = v.x; p.y = v.y - v.Hh + 2; p.vx = p.vy = 0;
+  },
+  /** ["noDie", true|false] — cảnh diễn: người chơi không chết (máu tụt tới 1 thì dừng) */
+  noDie(on = true) { this.noDie = !!on; },
+  /** ["hideMe", true|false] — giấu người chơi (đã có diễn viên thay thế trong cảnh) */
+  hideMe(on = true) { this.player.hidden = !!on; },
+  /** ["npcHere", "id", { key, pose, dx, dy }] — đặt 1 người đúng chỗ người chơi đang đứng (để diễn thay) */
+  npcHere(id, o = {}) {
+    const p = this.player, d = this.ch.maps[this.mapId];
+    const n = new StoryNPC({ id: `${this.mapId}:${o.key ?? id}`, key: o.key ?? id, def: { type: "npc", char: id, face: p.facingLeft ? "left" : "right" }, mk: { col: 0, row: 0 }, spot: { x: p.x, y: p.y }, cx: p.x, cy: p.y, t: 0 }, p.x + (o.dx ?? 0), p.y + (o.dy ?? 0), this.game.actorSprites.get(id));
+    n.o.npc = n;
+    if (o.pose) { n.pose = o.pose; n.poseK = 1; n.poseTo = 1; }
+    this.npcs.push(n); this.objs.push(n.o);
+    void d;
+  },
+  /** ["railHorde", "key" | null, { every: [a, b], burst: [a, b], ahead, y0, y1, runners, max, ramp }] — zombie đổ ra liên tục quanh chiếc xe (đoạn Duy) */
+  railHorde(key, o = {}) { this.rh = key ? { key, t: 0, next: 0.2, every: o.every ?? [0.6, 1.1], burst: o.burst ?? [2, 4], ahead: o.ahead ?? 360, y0: o.y0 ?? 0, y1: o.y1 ?? 9999, runners: o.runners ?? 0.25, max: o.max ?? 34, ramp: o.ramp ?? 0, around: !!o.around, tag: o.tag ?? "rail" } : null; },
+  /** ["sicAll", tag, ref] — tất cả zombie có tag lao vào 1 người */
+  sicAll(tag, ref) { OPS.sic.call(this, tag, ref); },
 };
 
 /** 33 bạn cùng lớp (không tính người chơi, thầy Tuấn, Áo Trắng) */

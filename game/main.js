@@ -104,8 +104,8 @@ import { ExtractionRun, EXTRACT_IMAGES, EXTRACT } from "./src/extraction.js";   
 // =====================================================================================
 // 1. CẤU HÌNH
 // =====================================================================================
-const W = 480;                 // độ phân giải pixel của khung hình (phóng to cho vừa cửa sổ)
-const H = 270;
+let W = 480;                   // độ phân giải pixel của khung hình (phóng to cho vừa cửa sổ)
+let H = 270;                   // 9.2: CỐT TRUYỆN dùng khung rộng theo tỉ lệ màn hình (xem viewSize) — phủ kín laptop / điện thoại
 
 /** Kích thước đấu trường Chế độ Giải Trí (chế độ Rút Quân dùng bản đồ 3200x2240 trong src/extractMap.js) */
 const ARCADE_WORLD = { w: 2400, h: 1600 };
@@ -616,15 +616,39 @@ function goFullscreenLandscape() {
   }
 }
 
+/**
+ * 9.2 — KÍCH THƯỚC KHUNG HÌNH
+ *  · Cốt truyện: PHỦ KÍN cửa sổ. Máy tính: phóng theo bội số nguyên (pixel sắc nét), khung hình rộng theo tỉ lệ màn hình
+ *    (vd cửa sổ 1920x950 -> 640x316 điểm ảnh, nhìn rộng hơn bản cũ 480x270 ~55%). Điện thoại: cao 270, rộng theo màn hình.
+ *  · Menu / chế độ khác: giữ 480x270 như cũ.
+ * >>> CHỈNH: VIEW.targetH (càng lớn càng thấy rộng, nhân vật càng nhỏ)
+ */
+const VIEW = { targetH: 320, maxH: 368, minH: 230, maxW: 820, minW: 400, touchH: 270 };
+/** `game` khai báo ở cuối file — lần gọi fitCanvas đầu tiên chạy trước đó (TDZ), nên đọc qua try */
+function liveGame() { try { return game; } catch { return null; } }
+function viewSize(vw, vh) {
+  if (!liveGame()?.story) {
+    const s = TOUCH ? Math.max(0.5, Math.min(vw / 480, vh / 270)) : Math.max(1, Math.floor(Math.min((vw - 16) / 480, (vh - 44) / 270)));
+    return [480, 270, s, false];
+  }
+  if (TOUCH) { const s = vh / VIEW.touchH; return [Math.max(VIEW.minW, Math.min(VIEW.maxW, Math.round(vw / s))), VIEW.touchH, s, true]; }
+  // chọn bội số nguyên cho chiều cao khung gần VIEW.targetH nhất (cao hơn = nhìn rộng hơn)
+  let s = 2, best = 1e9;
+  for (let k = 2; k <= 8; k++) { const hh = vh / k; if (hh > VIEW.maxH + 12) continue; const d = Math.abs(hh - VIEW.targetH); if (d < best) { best = d; s = k; } }
+  return [Math.max(VIEW.minW, Math.min(VIEW.maxW, Math.floor(vw / s))), Math.max(VIEW.minH, Math.min(VIEW.maxH, Math.floor(vh / s))), s, true];
+}
 function fitCanvas() {
   const vw = window.visualViewport?.width ?? window.innerWidth, vh = window.visualViewport?.height ?? window.innerHeight;
-  // Máy tính: phóng to theo bội số nguyên cho pixel sắc nét. Điện thoại: phóng vừa khít toàn màn hình.
-  const scale = TOUCH
-    ? Math.max(0.5, Math.min(vw / W, vh / H))
-    : Math.max(1, Math.floor(Math.min((vw - 16) / W, (vh - 44) / H)));
-  canvas.style.width = `${W * scale}px`;
-  canvas.style.height = `${H * scale}px`;
-  stage.style.fontSize = `${(W * scale) / 60}px`;
+  const [w, h, scale, wide] = viewSize(vw, vh);
+  if (w !== W || h !== H) {
+    const g = liveGame();
+    if (g?.setView) g.setView(w, h);
+    else { W = w; H = h; canvas.width = w; canvas.height = h; ctx.imageSmoothingEnabled = false; }
+  }
+  canvas.style.width = `${Math.round(W * scale)}px`;
+  canvas.style.height = `${Math.round(H * scale)}px`;
+  stage.style.fontSize = `${(H * scale) / 33.75}px`;   // = 1/60 bề rộng của khung 16:9 -> menu / khung thoại giữ cỡ cũ
+  document.body.classList.toggle("wide-view", wide);
 }
 window.addEventListener("resize", fitCanvas);
 window.addEventListener("orientationchange", () => setTimeout(fitCanvas, 250));
@@ -970,6 +994,23 @@ class Player {
     // CỐT TRUYỆN: đang diễn cảnh / hội thoại -> khóa điều khiển (có thể tự đi tới 1 điểm: game.story.autoWalk)
     const ST = game.story, locked = !!(ST && (ST.lockInput || ST.paused || this.poseK > 0));
     const walkTo = locked ? ST.autoWalk : null;
+    // 9.2: ĐANG LÁI XE — cần gạt / WASD = hướng muốn đi, SPACE = phanh tay; người ngồi trong xe (ẩn), xe chịu đòn thay
+    if (this.inCar) {
+      const v = this.inCar, I = v.input;
+      let ddx = 0, ddy = 0;
+      if (!locked) {
+        if (input.keys.has("w") || input.keys.has("arrowup")) ddy -= 1;
+        if (input.keys.has("s") || input.keys.has("arrowdown")) ddy += 1;
+        if (input.keys.has("a") || input.keys.has("arrowleft")) ddx -= 1;
+        if (input.keys.has("d") || input.keys.has("arrowright")) ddx += 1;
+        ddx += input.joy.x; ddy += input.joy.y;
+      }
+      I.dx = ddx; I.dy = ddy; I.brake = !locked && (input.keys.has(" ") || input.keys.has("shift") || input.pressed.has("roll"));
+      if (!locked && (input.pressed.has("e") || input.pressed.has("mouse2"))) game.story?.audio.horn?.(game.sound);
+      this.x = v.x; this.y = v.y + 1; this.vx = this.vy = 0; this.aim = v.ang; this.fireQueued = 0; this.walkTime = 0;
+      input.wheel = 0;
+      return;
+    }
 
     // --- Ngắm: chuột (TỌA ĐỘ THẾ GIỚI) hoặc cần ngắm cảm ứng ---
     if (locked) { if (walkTo) this.aim = Math.atan2(walkTo.y - this.y, walkTo.x - this.x); else if (ST.faceAng !== null) this.aim = ST.faceAng; }
@@ -1002,6 +1043,7 @@ class Player {
     if (input.keys.has("a") || input.keys.has("arrowleft")) dx -= 1;
     if (input.keys.has("d") || input.keys.has("arrowright")) dx += 1;
     dx += input.joy.x; dy += input.joy.y;           // cần di chuyển cảm ứng (có lực nhẹ / mạnh)
+    if (this.onRoof) { dx = dy = 0; this.kx = this.ky = 0; this.vx = this.vy = 0; const v = this.onRoof; this.x = v.x + (this.roofDx ?? 0); this.y = v.y - v.Hh + 2; }   // 9.2: đứng trên nóc xe: không đi được, chỉ ngắm bắn
     if (locked) { dx = dy = 0; if (walkTo) { const ddx = walkTo.x - this.x, ddy = walkTo.y - this.y, dl = Math.hypot(ddx, ddy); if (dl > 3) { dx = ddx / dl * 0.7; dy = ddy / dl * 0.7; } } }
     let len = Math.hypot(dx, dy);
     if (len < 0.15) { dx = dy = 0; len = 0; }
@@ -1417,7 +1459,7 @@ class Player {
   }
 
   hurt(game, fromX, fromY, dmg = 1) {
-    if (this.invulnerable || this.hp <= 0 || game.story?.safe) return;   // cốt truyện: cảnh hỗn chiến đang diễn (lệnh safe)
+    if (this.invulnerable || this.hp <= 0 || game.story?.safe || this.inCar) return;   // 9.2: trong xe thì xe chịu đòn   // cốt truyện: cảnh hỗn chiến đang diễn (lệnh safe)
     if (this.char.dodge && Math.random() < this.char.dodge) {   // Minh Huy: nhỏ con, đòn sượt qua đầu
       this.hurtTimer = 0.25;
       effects.text("MISS", this.x, this.y - 30, "heal");
@@ -1449,6 +1491,7 @@ class Player {
   // ---------- VẼ (ctx đang ở TỌA ĐỘ THẾ GIỚI) ----------
   /** Thân nhân vật + bóng mờ + hào quang + vũ khí (vũ khí ra sau lưng khi ngắm lên trên) */
   draw(c, game) {
+    if (this.inCar || this.hidden) return;   // 9.2: đang ngồi trong xe / đã thành cảnh diễn
     const img = game.assets.images[`${this.char.id}.sprite`];   // ảnh tĩnh riêng của bạn (characters.js -> sprite)
     const S = this.sprite, flip = this.facingLeft;
 
@@ -1808,7 +1851,7 @@ class Game {
 
   /** Về menu. screen: "title" | "story" | "fun" (mặc định: đang chơi cốt truyện -> danh sách chương, còn lại -> Giải Trí) */
   goMenu(screen = null) {
-    if (this.story) { screen ??= "title"; this.story.stop(); this.story = null; this.player = null; }
+    if (this.story) { screen ??= "title"; this.story.stop(); this.story = null; this.player = null; fitCanvas(); }
     // rời trận Rút Quân giữa chừng = coi như tử trận (mất đồ mang theo)
     if (this.run && this.run.phase !== "done") {
       if (this.run.phase === "tacmap" || this.run.phase === "jumpcut") this.refundKit();
@@ -1869,6 +1912,16 @@ class Game {
   }
 
   /** opts: { extract: true, kit } -> ván Rút Quân (bản đồ chiến thuật + zombie + nhiệm vụ) */
+  /** 9.2: đổi độ phân giải khung hình (cốt truyện: khung rộng theo màn hình) — tạo lại các lớp sáng / hậu kỳ cho vừa */
+  setView(w, h) {
+    W = w; H = h;
+    canvas.width = w; canvas.height = h; ctx.imageSmoothingEnabled = false;
+    if (this.camera) { this.camera.w = w; this.camera.h = h; if (this.player) this.camera.snap(this.player.x, this.player.cy ?? this.player.y); }
+    this.light?.resize?.(w, h);
+    this.pfx?.resize?.(w, h);
+    this.vignette = makeVignette(w, h);
+  }
+
   reset(char, biome, opts = {}) {
     const extract = !!opts.extract;
     effects.clear();
@@ -1879,7 +1932,7 @@ class Game {
     for (const o of this.orbs) ExpOrb.pool.release(o);
     for (const d of this.drops) Drop.pool.release(d);
     const story = opts.story ?? null;
-    if (story) { this.story = new StoryRun(this, story.chapter, story.opts ?? {}); this.world = this.story.makeWorld(); }   // CỐT TRUYỆN: phòng vẽ bằng chữ
+    if (story) { this.story = new StoryRun(this, story.chapter, story.opts ?? {}); fitCanvas(); this.world = this.story.makeWorld(); }   // CỐT TRUYỆN: phòng vẽ bằng chữ (9.2: khung rộng phủ kín màn hình)
     else if (extract) this.world = new ExtractionWorld(this.assets.images);   // tự đổi WORLD thành 3200x2240
     else { Object.assign(WORLD, ARCADE_WORLD); this.world = new World(biome, this.assets.images); }
     if (this.decals) this.decals.world = this.world;   // vết máu không in lên tường
@@ -2222,10 +2275,13 @@ class Game {
       this.explode(e.x, e.cy, { radius: b.radius, damage: b.damage, knock: 220, source: "bloater", hurtPlayer: true, playerRadius: b.radius * 0.8, playerDamage: b.playerDamage });
     }
     // >>> XÁC NGÃ GỤC + vết máu (src/juice.js) — trừ quái tự nổ / vỡ thành băng / dùng ảnh tĩnh riêng
-    const corpse = e.sprite && !e.cfg.deathBlast && !(e.freezeT > 0) && !(e.cfg.image && this.assets.images[e.cfg.image]);
+    const corpse = e.sprite && !e.cfg.deathBlast && !(e.freezeT > 0) && !(e.cfg.image && this.assets.images[e.cfg.image]) && !e.noCorpse;
+    // 9.2 (cốt truyện): bị bắn vỡ đầu mà chết -> đầu nổ tung, xác không đầu, cổ phun máu
+    const headless = !!(this.story && e.lastHead && corpse && !e.boss && !e.story?.immortal);
+    if (headless) this.story.gore?.headshot(e, e.hitAng ?? 0);
     if (corpse) {
       if (this.corpses.length >= CORPSE_CFG.max) this.corpses.shift();
-      this.corpses.push(new Corpse(e, this.decals));
+      this.corpses.push(new Corpse(e, this.decals, { headless, knock: e.corpseKnock ?? 1 }));
       this.blood.spray(bloodOf(e), e.cx, e.y, Math.max(4, e.y - e.cy), e.hitAng ?? e.facing + Math.PI, BLOOD_FX.kill * (e.boss ? 2 : 1), 1.35);   // phun mạnh lúc gục
     }
     if (e.cfg.deathBlast) this.decals.add("green", e.x, e.y, 0, 2.2);
@@ -2991,6 +3047,7 @@ class Game {
     // --- Camera bám theo, nhìn hơi lệch theo hướng chuột ---
     const m = aimPoint(p), cf = this.story?.camFocus;
     if (cf) this.camera.follow(cf.x, cf.y, dt * cf.k);   // cốt truyện: máy quay lia tới một chỗ (lệnh cam)
+    else if (p.inCar) { const v = p.inCar; if (v.rail) this.camera.follow(v.x + (v.rail.dir ?? 1) * Math.min(this.camera.w * 0.28, 40 + Math.abs(v.vx) * 0.7), (v.rail.y0 + v.rail.y1) / 2 - 10 + (v.y - (v.rail.y0 + v.rail.y1) / 2) * 0.35, dt); else this.camera.follow(v.x + clamp(v.vx * 0.38, -110, 110), v.y - 8 + clamp(v.vy * 0.3, -60, 60), dt); }   // 9.2: lái xe: nhìn xa về phía trước
     else this.camera.follow(p.x, p.cy, dt, clamp((m.x - p.x) * 0.18, -40, 40), clamp((m.y - p.cy) * 0.18, -26, 26));
 
     if (p.hp <= 0) {
@@ -3323,6 +3380,7 @@ class Game {
     actors.sort(byFeetY);
     for (const a of actors) a.draw(ctx, this);     // spritesheet theo frame hoạt ảnh (+ vũ khí của người chơi)
     this.blood.draw(ctx, cam);                     // giọt máu đang bay
+    this.story?.drawAir?.(ctx);                    // 9.2: thịt vụn đang bay, ruồi bu xác
     ctx.restore();
 
     // ---- ÁNH SÁNG: phủ tối + đục lỗ sáng quanh nguồn sáng ----
@@ -3383,7 +3441,7 @@ class Game {
     }
     if (this.iris?.open) this.drawIris();          // mở màn: dưới HUD
     this.drawHUD();
-    if (alive && !this.paused && !this.choosing && !drop && !(this.story && (this.story.lockInput || this.story.paused))) { if (TOUCH) this.drawAimGuide(); else this.drawCrosshair(); }
+    if (alive && !this.paused && !this.choosing && !drop && !this.player.inCar && !(this.story && (this.story.lockInput || this.story.paused))) { if (TOUCH) this.drawAimGuide(); else this.drawCrosshair(); }
     this.story?.drawScreen(ctx, W, H);             // cốt truyện: viền tối, nhiễu phim, chớp sét, màn đen chuyển cảnh
     if (this.iris && !this.iris.open) this.drawIris();   // gục ngã: khép đè lên cả HUD
   }

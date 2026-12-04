@@ -22,6 +22,8 @@ export class LightLayer {
     this.stamps = new Map();
     this.enabled = true;
   }
+  /** 9.2: đổi cỡ khung hình */
+  resize(w, h) { this.w = w; this.h = h; this.canvas.width = w; this.canvas.height = h; this.g = this.canvas.getContext("2d"); }
 
   /**
    * Vết sáng tròn bán kính r, màu trắng (đục bóng tối) hoặc màu (cộng sáng).

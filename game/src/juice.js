@@ -332,6 +332,9 @@ export class Corpse {
     this.blood = bloodOf(e); this.decals = decals; this.slid = 0; this.pooled = false;
     this.max = opts.stay ? Infinity : CORPSE_CFG.lie + CORPSE_CFG.fade + (e.boss ? 2.5 : 0);
     this.big = e.boss;
+    this.src = e;
+    this.headless = opts.headless ? Math.round(Math.max(10, e.y - e.cy) * 1.32) : 0;   // 9.2: mất đầu (cắt phần trên cổ)
+    if (opts.knock > 1.5) { this.vz *= 1.6; this.spin = (Math.random() < 0.5 ? -1 : 1) * Math.min(14, opts.knock * 2.5); }   // bị xe húc: văng xa, xoay tròn
   }
   update(dt) {
     this.t += dt; this.flash -= dt;
@@ -360,6 +363,8 @@ export class Corpse {
         this.decals?.addPool(this.blood, this.x + (this.kind === "fall" ? Math.sin(this.rotTo) * 12 * this.s : 0), this.y + 1, size * (this.kind === "fall" ? 0.9 : 0.7));
       }
     }
+    if (this.spin && !this.landed) { this.rot += this.spin * dt; return this.t < this.max; }
+    if (this.spin) { this.rotTo = this.rot > 0 ? Math.PI / 2 * 0.94 : -Math.PI / 2 * 0.94; this.spin = 0; this.t = Math.max(this.t, CORPSE_CFG.fall); }
     if (this.kind === "fall") {
       const k = clamp(this.t / CORPSE_CFG.fall, 0, 1), e = 1 - (1 - k) ** 3;
       this.rot = this.rotTo * e + (k >= 1 ? Math.sin((this.t - CORPSE_CFG.fall) * 30) * 0.05 * Math.max(0, 1 - (this.t - CORPSE_CFG.fall) * 5) : 0);
@@ -376,7 +381,12 @@ export class Corpse {
     c.translate(Math.round(this.x), Math.round(this.y - this.z + sink));
     if (this.kind === "fall") {
       c.rotate(this.rot);
-      sheet.draw(c, this.col, this.row, 0, 0, this.flip, this.s);
+      if (this.headless) {   // 9.2: không đầu — cắt bỏ phần trên cổ, vẽ cổ đứt
+        c.save(); c.beginPath(); c.rect(-40, -this.headless, 80, 80); c.clip();
+        sheet.draw(c, this.col, this.row, 0, 0, this.flip, this.s);
+        c.restore();
+        c.fillStyle = "#4a0610"; c.fillRect(-3, -this.headless, 6, 2); c.fillStyle = "#a01c24"; c.fillRect(-2, -this.headless, 4, 1); c.fillStyle = "#e8e0cc"; c.fillRect(0, -this.headless - 1, 1, 1);
+      } else sheet.draw(c, this.col, this.row, 0, 0, this.flip, this.s);
     } else {   // bẹp dí: bè ngang + lùn tịt, rồi xẹp hẳn
       const k = clamp(this.t / 0.18, 0, 1), sx = 1 + 0.45 * k, sy = Math.max(0.12, 1 - 0.82 * k);
       c.scale(sx, sy);
