@@ -53,7 +53,7 @@ export default {
       onEnter: "db_vao",
       objects: { K: { type: "door", to: ["ham_hl", "K"], label: "Ra hành lang", locked: true, unlockFlag: "db_xong", lockText: "Không. Chưa xong." } },
     }),
-    mem_kho: room("kho", { name: "Ký ức", dark: 0.7, lights: [[6, 5, { mode: "on", color: "#ffe0b0", r: 60, a: 0.5 }]], objects: { A: { type: "door", locked: true } } }),
+    mem_kho: room("kho", { name: "Ký ức", dark: 0.7, lights: [[6, 5, { mode: "on", color: "#ffe0b0", r: 60, a: 0.5 }], [9, 10, { mode: "on", color: "#ffe0b0", r: 44, a: 0.4 }]], objects: { A: { type: "door", locked: true } } }),
   },
 
   items: {

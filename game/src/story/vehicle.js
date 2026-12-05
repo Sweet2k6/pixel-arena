@@ -245,7 +245,13 @@ export class Vehicle {
       this.x = ox; this.y = oy; this.ang = oa - this.av * dt * 0.5;
       const sp = this.speed;
       const nx = hit.u > 0 ? -1 : hit.u < 0 ? 1 : 0;
-      if (this.rail && this.driver === "player") { this.vx *= 0.25; this.vy = -this.vy * 0.8 + (hit.v > 0 ? -60 : 60); }
+      if (this.rail && this.driver === "player") {
+        // 9.3: đường ray: cạ vào cột / xe thì trượt dọc theo, chỉ mất ít tốc độ + bật ngang ra (không còn kẹt cứng)
+        this.x = ox + this.vx * dt * 0.85; this.ang = oa;
+        if (this.blocked()) this.x = ox;
+        this.vx *= 0.72; this.vy = -this.vy * 0.6 + (hit.v > 0 ? -120 : 120);
+        this.av = 0;
+      }
       else { this.vx *= -0.28; this.vy *= -0.28; this.av *= -0.4; }
       if (hit.u !== 0) { const c3 = Math.cos(this.ang), s3 = Math.sin(this.ang); this.vx += c3 * nx * 12; this.vy += s3 * nx * 12; }
       if (sp > 50 && this.hitT <= 0) this.crash(hit.x, hit.y, sp);

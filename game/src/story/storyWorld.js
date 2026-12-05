@@ -17,13 +17,14 @@
 // =====================================================================================
 import { World, WORLD } from "../world.js";
 import { circleRect } from "../util.js";
+import { planOverlook, paintNear, updateOverlook, drawOverlook } from "./overlook.js";
 import { paintDrag, paintPool, paintGuts, paintLimb, paintHand, paintWallSpray, paintScrawl } from "./gore.js";
 
 export const TILE = 16;
 const T = TILE;
 
 /** Ô chặn đường */
-const SOLID_TILES = new Set(["#", " ", "w", "=", "n", "m", "d", "k", "l", "b", "c", "v", "s", "u", "p", "x", "o", "t", "q", "r", "y", "z", "j", "*", "e", "i", ";", "f", "%", "!"]);
+const SOLID_TILES = new Set(["#", " ", "_", "^", "w", "=", "n", "m", "d", "k", "l", "b", "c", "v", "s", "u", "p", "x", "o", "t", "q", "r", "y", "z", "j", "*", "e", "i", ";", "f", "%", "!"]);
 /** Ô thuộc khối tường (vẽ tĩnh) */
 const WALL_TILES = new Set(["#", "w", "=", "n", "m"]);
 /** Đồ đạc vẽ động, sắp theo chiều sâu (ai đứng thấp hơn che người phía trên) — gộp các ô liền nhau cùng loại */
@@ -115,8 +116,10 @@ export class StoryWorld extends World {
         const ch = this.grid2[r][c];
         if (!SOLID_TILES.has(ch) || FURN[ch]) { c++; continue; }
         let e = c;
-        while (e + 1 < this.cols && SOLID_TILES.has(this.grid2[r][e + 1]) && !FURN[this.grid2[r][e + 1]]) e++;
-        this.solids.push({ x: c * T, y: r * T, w: (e - c + 1) * T, h: T, wall: true });
+        // 9.3: lan can "_" và khoảng trống nhìn xuống sân "^" chặn người nhưng đạn bay qua (low)
+        const low = ch === "_" || ch === "^", lowOf = (x) => x === "_" || x === "^";
+        while (e + 1 < this.cols && SOLID_TILES.has(this.grid2[r][e + 1]) && !FURN[this.grid2[r][e + 1]] && lowOf(this.grid2[r][e + 1]) === low) e++;
+        this.solids.push({ x: c * T, y: r * T, w: (e - c + 1) * T, h: T, wall: true, low });
         c = e + 1;
       }
     }
@@ -143,6 +146,19 @@ export class StoryWorld extends World {
       this.lamps.push({ x: c * T + T / 2, y: r * T + T / 2, r: o.r ?? 70, color: o.color ?? "#ffe9b0", mode: o.mode ?? "on", seed: (c * 7 + r * 13) % 97, a: o.a ?? 0.85, on: true });
     }
     for (let r = 0; r < this.rows; r++) for (let c = 0; c < this.cols; c++) if (this.grid2[r][c] === "w") this.windows.push({ col: c, row: r });
+    this.planYard();
+  }
+
+  /** 9.3: HÀNH LANG NGOÀI — các ô "^" là khoảng không nhìn xuống dưới (xem src/story/overlook.js) */
+  planYard() { this.yard = planOverlook(this); this._ovT = 0; }
+  /** Lớp xa (sân / sảnh hầm bên dưới, trôi chậm hơn máy quay) vẽ trước, nền tĩnh (trong suốt ở vùng "^") vẽ đè lên */
+  drawFloor(ctx, cam, viewW, viewH) {
+    if (this.yard) {
+      const now = performance.now(), dt = this._ovT ? Math.min(0.05, (now - this._ovT) / 1000) : 0; this._ovT = now;
+      updateOverlook(this.yard, dt);
+      drawOverlook(ctx, this.yard, cam, viewW, viewH);
+    }
+    super.drawFloor(ctx, cam, viewW, viewH);
   }
 
   at(c, r) { return r < 0 || r >= this.rows || c < 0 || c >= this.cols ? " " : this.grid2[r][c]; }
@@ -195,12 +211,15 @@ export class StoryWorld extends World {
       if (WALL_TILES.has(ch) || ch === " ") continue;
       const x = c * T, y = r * T;
       const mat = ch === "," ? (def.floor2 ?? "carpet") : FLOOR_CH[ch] ?? (def.floor ?? "tile");
+      if (ch === "^") continue;                 // khoảng không nhìn xuống sân: vẽ riêng (paintYard)
       paintFloorTile(g, FLOORS[mat] ?? F, mat, x, y, c, r, rg);
       if (ch === "/") paintStairs(g, x, y, c);
+      if (ch === "_") paintRail(g, x, y, c, this.at(c - 1, r) !== "_", this.at(c + 1, r) !== "_", def.overlook === "pit");
     }
+    if (this.yard) paintNear(g, this.yard, WALLS[def.wall ?? "plaster"]);
     // bóng đổ của tường lên sàn (mép dưới tường) + bóng góc
     for (let r = 0; r < this.rows; r++) for (let c = 0; c < this.cols; c++) {
-      if (this.isWall(c, r) || this.at(c, r) === " ") continue;
+      if (this.isWall(c, r) || this.at(c, r) === " " || this.at(c, r) === "^" || this.at(c, r) === "_") continue;
       const x = c * T, y = r * T;
       if (this.isWall(c, r - 1)) { g.fillStyle = "rgba(0,0,0,0.38)"; g.fillRect(x, y, T, 3); g.fillStyle = "rgba(0,0,0,0.18)"; g.fillRect(x, y + 3, T, 3); }
       if (this.isWall(c - 1, r)) { g.fillStyle = "rgba(0,0,0,0.25)"; g.fillRect(x, y, 3, T); }
@@ -456,6 +475,29 @@ function paintFloorTile(g, F, mat, x, y, c, r, rg) {
     if (rg() < 0.25) R(g, F.dot, x + rg() * 12 + 2, y + rg() * 12 + 2, 2, 1);
   }
 }
+/** 9.3: lan can hành lang ngoài — tay vịn trắng ngà + con tiện, khe hở thấy khoảng tối bên dưới */
+function paintRail(g, x, y, c, endL, endR, metal = false) {
+  R(g, "rgba(0,0,0,0.35)", x, y + 1, T, 5);                           // bóng lan can đổ ngược lên sàn
+  R(g, "#0a0b10", x, y + 7, T, 9);                                    // khe giữa các con tiện: tối om phía sau
+  if (metal) {
+    // lan can thép ống (hầm): 2 thanh ngang + trụ đứng, sơn vàng cảnh báo bong tróc
+    for (let i = 0; i < 2; i++) { const bx = x + 3 + i * 8; R(g, "#5a5e62", bx, y + 6, 2, 9); R(g, "#7a7e82", bx, y + 6, 1, 9); }
+    R(g, "#c8a020", x, y + 4, T, 2); R(g, "#ecc848", x, y + 4, T, 1); R(g, "#6a5410", x, y + 6, T, 1);
+    if ((c * 7) % 5 === 0) R(g, "#5a5e62", x + 5, y + 4, 3, 2);                         // chỗ sơn bong
+    R(g, "#5a5e62", x, y + 10, T, 1); R(g, "#3a3e42", x, y + 14, T, 2);
+    if (endL || endR || c % 5 === 0) { const px = endL ? x : endR ? x + T - 3 : x + 7; R(g, "#8a8e92", px, y + 2, 3, 14); R(g, "#b0b4b8", px, y + 2, 1, 14); }
+    return;
+  }
+  for (let i = 0; i < 4; i++) {                                       // con tiện (dáng bình, sáng trái tối phải)
+    const bx = x + 1 + i * 4;
+    R(g, "#8e887c", bx, y + 7, 3, 7); R(g, "#a8a294", bx, y + 9, 3, 2); R(g, "#c4beb0", bx, y + 8, 1, 5); R(g, "#625d54", bx + 2, y + 7, 1, 7);
+  }
+  R(g, "#d6d0c2", x, y + 3, T, 4); R(g, "#f2ecde", x, y + 3, T, 1); R(g, "#b0aa9c", x, y + 5, T, 1); R(g, "#6a645a", x, y + 7, T, 1);   // tay vịn trên (dày, có gờ)
+  if ((c * 13) % 7 === 0) R(g, "rgba(60,50,40,0.35)", x + 4, y + 4, 5, 2);                        // vết bẩn trên tay vịn
+  R(g, "#a29c90", x, y + 14, T, 2); R(g, "#5a554c", x, y + 15, T, 1);                             // gờ dưới
+  if (endL || endR || c % 6 === 0) { const px = endL ? x : endR ? x + T - 4 : x + 6; R(g, "#cfc9bb", px, y + 1, 4, 15); R(g, "#ece6d8", px, y + 1, 4, 1); R(g, "#ded8ca", px, y + 2, 1, 13); R(g, "#8a847a", px + 3, y + 2, 1, 14); }   // trụ lan can
+}
+
 function paintStairs(g, x, y, c) {
   for (let k = 0; k < 4; k++) { R(g, k % 2 ? "#4a4a50" : "#5a5a60", x, y + k * 4, T, 4); R(g, "#2a2a30", x, y + k * 4 + 3, T, 1); R(g, "#6a6a72", x, y + k * 4, T, 1); }
   if (c % 3 === 0) R(g, "#8a6a3a", x, y, 2, T);   // tay vịn

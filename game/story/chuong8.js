@@ -27,20 +27,21 @@ const BAI_TILES = [
   "##########C#############################",
   "########################################",
 ];
-const DOC_W = 260, DOC_Y0 = 4, DOC_Y1 = 15;   // đường dốc: 260 ô, mặt đường từ hàng 4 tới hàng 15
+const DOC_W = 420, DOC_Y0 = 3, DOC_Y1 = 22, DOC_MID = (DOC_Y0 + DOC_Y1) / 2;   // 9.3: dốc hầm 420 ô, mặt đường rộng 20 hàng (trước: 260 × 12)
 const DOC_TILES = (() => {
-  const g = Array.from({ length: 20 }, (_, r) => Array.from({ length: DOC_W }, (_, c) => (r >= DOC_Y0 && r <= DOC_Y1 && c > 0 && c < DOC_W - 1 ? "a" : "#")));
-  // cột bê tông dọc hai mép + giữa đường (phải lách)
+  const g = Array.from({ length: DOC_Y1 + 4 }, (_, r) => Array.from({ length: DOC_W }, (_, c) => (r >= DOC_Y0 && r <= DOC_Y1 && c > 0 && c < DOC_W - 1 ? "a" : "#")));
+  // cột bê tông dọc hai mép (không chắn đường)
   for (let c = 14; c < DOC_W - 4; c += 12) { g[DOC_Y0][c] = "o"; g[DOC_Y1][c] = "o"; }
-  for (const [c, r] of [[28, 9], [46, 6], [46, 13], [63, 10], [80, 7], [95, 12], [112, 8], [128, 11], [143, 6], [143, 13], [160, 9], [176, 7], [192, 12], [205, 9], [220, 6], [220, 13], [238, 10]]) g[r][c] = "o";
-  for (const [c, r] of [[70, 5], [71, 5], [150, 14], [151, 14], [185, 4], [186, 4]]) g[r][c] = "%";
-  for (const [c, r] of [[36, 14], [37, 14], [102, 5], [132, 4], [133, 4], [214, 14]]) g[r][c] = "x";
-  for (let c = 8; c < DOC_W - 4; c += 7) g[DOC_Y0 + 2 + ((c * 7) % 9)][c] = "~";
-  g[9][3] = "1";
+  // vài cột giữa đường để lách — thưa, luôn chừa khoảng trống rộng hai bên
+  for (let c = 40, i = 0; c < DOC_W - 30; c += 26 + ((c * 7) % 11), i++) g[DOC_Y0 + 4 + ((i * 5) % 12)][c] = "o";
+  for (let c = 70; c < DOC_W - 30; c += 80) { g[DOC_Y0 + 1][c] = "%"; g[DOC_Y0 + 1][c + 1] = "%"; g[DOC_Y1 - 1][c + 40] = "%"; g[DOC_Y1 - 1][c + 41] = "%"; }
+  for (let c = 36; c < DOC_W - 20; c += 47) g[(c * 3) % 2 ? DOC_Y1 - 1 : DOC_Y0 + 1][c] = "x";
+  for (let c = 8; c < DOC_W - 4; c += 7) g[DOC_Y0 + 2 + ((c * 7) % 16)][c] = "~";
+  g[Math.round(DOC_MID)][3] = "1";
   return g.map((r) => r.join(""));
 })();
 const DOC_LIGHTS = [];
-for (let c = 6; c < DOC_W - 4; c += 10) { DOC_LIGHTS.push([c, DOC_Y0 + 1, { mode: (c * 13) % 7 === 0 ? "flicker" : "on", color: "#f4f0e0", r: 90, a: 0.8 }]); DOC_LIGHTS.push([c + 5, DOC_Y1 - 1, { mode: (c * 11) % 5 === 0 ? "flicker" : "on", color: (c * 3) % 4 === 0 ? "#ff6a50" : "#f4f0e0", r: 80, a: 0.7 }]); }
+for (let c = 6; c < DOC_W - 4; c += 10) { DOC_LIGHTS.push([c, DOC_Y0 + 1, { mode: (c * 13) % 7 === 0 ? "flicker" : "on", color: "#f4f0e0", r: 100, a: 0.8 }]); DOC_LIGHTS.push([c + 5, DOC_Y1 - 1, { mode: (c * 11) % 5 === 0 ? "flicker" : "on", color: (c * 3) % 4 === 0 ? "#ff6a50" : "#f4f0e0", r: 90, a: 0.7 }]); DOC_LIGHTS.push([c + 2, Math.round(DOC_MID), { mode: "on", color: "#e8e4d4", r: 70, a: 0.45 }]); }
 const RAIL = { y0: DOC_Y0 * 16 + 30, y1: (DOC_Y1 + 1) * 16 - 28 };
 
 const memCount = (s) => Object.keys(s.G.mem ?? {}).length;
@@ -100,7 +101,7 @@ export default {
     }),
     // 9.2: đường dốc hầm xe — Duy lái xe van cày qua bầy xác sống (xe tự lao lên, người chơi bẻ lên / xuống)
     ham_doc: {
-      name: "Dốc hầm xe", tiles: DOC_TILES, floor: "asphalt", wall: "storage", dark: 0.55, indoorRain: 0.2, drone: 1, noParty: true, lanes: [9.5], gore: 3,
+      name: "Dốc hầm xe", tiles: DOC_TILES, floor: "asphalt", wall: "storage", dark: 0.55, indoorRain: 0.2, drone: 1, noParty: true, lanes: [DOC_MID - 3, DOC_MID + 3], gore: 3,
       lights: DOC_LIGHTS, onEnter: "doc_vao", objects: { 1: { type: "spawn" } },
     },
     ham_cong: room("ham_cong", {
@@ -173,31 +174,39 @@ export default {
       ["autosave"],
     ],
     hl_vao: [
+      ["steelDoor", "D"],
       ["if", { if: "co_dien", unless: "do_xong" }, [["flag", "do_xong"], ["call", "tando_chan"]]],
     ],
     pd_vao: [
-      ["if", "!pd_dau", [["flag", "pd_dau"], ["npcAt", 4, 5, "nhu", { key: "nhu" }], ["say", "", "Phòng điện. Tủ cầu dao chạy dọc tường, đèn báo đỏ nhấp nháy."]], [["if", "alive:nhu", [["npcAt", 8, 6, "nhu", { key: "nhu" }]]]]],
+      ["breakerPanel", "2"],
+      ["if", "!pd_dau", [["flag", "pd_dau"], ["npcAt", 4, 5, "nhu", { key: "nhu" }], ["say", "", "Phòng điện. Tủ cầu dao chạy dọc tường, đèn báo đỏ nhấp nháy."]], [["if", "alive:nhu", [["npcAt", 9, 3, "nhu", { key: "nhu", face: "left" }]]]]],
     ],
     cau_dao: [
       ["if", "co_dien", [["say", "", "Cầu dao đang bật. Nhu ghì chặt cần gạt, hai tay trắng bệch."]], [
-        ["say", "", "Bạn nắm lấy cần gạt cầu dao tổng. Lạnh ngắt. Gạt mạnh xuống."],
+        ["cine"], ["zoom", "2", 1.6, 2.2], ["wait", 0.5],
+        ["say", "", "Tủ cầu dao tổng chiếm gần nửa bức tường. Dãy đèn báo đỏ lòm. Cần gạt sơn đỏ, to bằng cổ tay, đang chĩa thẳng lên vạch OFF."],
+        ["say", "", "Bạn nắm lấy cần gạt. Lạnh ngắt. Gạt mạnh xuống."],
+        ["breaker", "on"], ["sfx", "bang", 0.35], ["shake", 0.25, 2],
         ["lightsOn", { gap: 0.09, dark: 0.42 }],
         ["shake", 0.35, 3],
         ["wait", 1.1],
         ["say", "", "Cả phòng điện bừng sáng. Tủ điện rung ù ù, dãy đèn báo chuyển từ đỏ sang xanh."],
-        ["sfx", "bang"], ["lights", "off"], ["dark", 0.93], ["flash", "#000000", 0.5], ["shake", 0.3, 3],
+        ["breaker", "spark"], ["sfx", "bang"], ["lights", "off"], ["dark", 0.93], ["flash", "#bfe8ff", 0.5], ["shake", 0.45, 4], ["slow", 0.6, 0.35],
         ["say", "", "Rồi phụt tắt. Cần gạt bật ngược lên, tóe lửa xanh lè."],
         ["say", "nhu", "Lò xo cầu dao gãy rồi. Phải có người ghì nó xuống. Liên tục."],
         ["say", "nhu", "Để tui."],
         ["say", "me", "Nhu, không được. Lửa tới đây là—"],
         ["say", "nhu", "Hồi đó tui lấy máu của cả lớp. Giờ tui trả lại."],
         ["say", "nhu", "Đi đi {ten}. Tui không ngơ đâu. Chưa bao giờ ngơ."],
-        ["npcWalk", "nhu", "2", 60],
+        ["npcWalk", "nhu", [9, 3], 60],
+        ["npcFace", "nhu", "left"],
         ["say", "", "Nhu đặt cả hai tay lên cần gạt. Ấn xuống, dồn hết sức nặng cơ thể lên đó."],
+        ["breaker", "on"], ["shake", 0.3, 3], ["sfx", "bang", 0.35],
         ["flag", "co_dien"],
         ["lightsOn", { gap: 0.07, dark: 0.3 }],
         ["wait", 0.9],
-        ["say", "", "Đèn bật lại. Lần này không tắt nữa."],
+        ["say", "", "Đèn bật lại. Dãy đèn báo trên tủ chuyển xanh từng ngọn một. Lần này không tắt nữa."],
+        ["zoom", null], ["cine", false],
         ["say", "", "Qua khe cửa, tiếng tách tách lan dọc hành lang: từng dãy đèn tuýp B3 bừng lên. Rồi tầng B2. Rồi B1. Rồi cả tòa nhà."],
         ["say", "nhu", "Cả trường sáng rồi kìa... Đẹp ghê."],
         ["say", "nhu", "...Ủa. Sáng vậy... ở ngoài kia có thấy không ta?"],
@@ -209,6 +218,7 @@ export default {
       ]],
     ],
     hl_vao: [
+      ["steelDoor", "D"],
       ["if", { if: "co_dien", unless: "do_xong" }, [["flag", "do_xong"], ["call", "tando_chan"]]],
     ],
     // 9.2: điện bật -> cả tòa nhà sáng trưng -> zombie đổ về phía ánh sáng -> Tấn Đô một mình chặn hành lang
@@ -217,8 +227,11 @@ export default {
       ...[4, 9, 14, 19, 24, 29, 34, 39, 43].map((c) => ["lamp", c, 4, { mode: "off", r: 78, color: "#f6f2e4", a: 0.85 }]),
       ["lightsOn", { from: [30, 3], gap: 0.1, dark: 0.34 }],
       ["say", "", "Hành lang B3 sáng trưng. Lần đầu tiên trong đêm nay, mọi thứ hiện ra rõ mồn một: vệt máu kéo lê, dấu tay trên tường, những cái xác co quắp dưới chân tường."],
-      ["say", "trung", "Cửa thép bãi xe chạy bằng điện. Nó đang mở... nhưng chậm lắm."],
-      ["sfx", "gate"],
+      ["cine"], ["cam", "D", 0.8], ["zoom", "D", 1.6, 2], ["wait", 0.8],
+      ["doorAlarm", "D"], ["wait", 1],
+      ["say", "", "Đèn xoay trên cửa thép bãi xe bật sáng, quét màu cam lên trần. Môtơ trong vách gầm lên, tấm cửa cuốn giật một cái rồi rít lên từng nấc."],
+      ["say", "trung", "Cửa thép chạy bằng điện. Nó đang mở... nhưng chậm lắm. Phải nửa phút!"],
+      ["zoom", null], ["cam", null], ["cine", false],
       ["cine"], ["cam", "S", 0.7], ["wait", 1],
       ["spawn", "zWalker", "S", { tag: "hl8", dx: 14, hold: true }], ["spawn", "zWalker", "S", { tag: "hl8", dx: 24, dy: 12, hold: true }], ["spawn", "zRunner", "S", { tag: "hl8", dx: 30, dy: -10, hold: true }],
       ["zWalk", "hl8", [10, 4]],
@@ -231,12 +244,16 @@ export default {
       ["cam", null], ["cine", false],
       ["say", "tando", "Tới rồi! Đứa nào có súng thì bắn đi!!"],
       ["mortal", "hl8"], (s) => { for (const e of s.liveTagged("hl8")) { e.story.hold = false; s.aggro(e, true); } },
-      ["raid", "S", { tag: "hl8", total: 34, max: 12, every: [0.5, 1.1], burst: [1, 3], runners: 0.3 }],
+      ["raid", "S", { tag: "hl8", total: 999, max: 16, every: [0.35, 0.8], burst: [2, 3], runners: 0.3 }],   // 9.3: tràn vào liên tục tới khi cửa mở
       ["arm"],
       ["objective", "Giữ hành lang — chờ cửa thép mở"],
-      ["survive", 22, "Cửa thép đang mở"],
-      ["sfx", "gate"],
+      ["doorOpen", "D", 30],
+      ["bg", [["wait", 9], ["shout", "trung", "Được một phần ba rồi!!", 1.6], ["wait", 6], ["sfx", "growl"], ["shake", 0.3, 3], ["shout", "duy", "Thêm một đám nữa!! Tụi chạy nhanh!!", 1.6], ["raid", "S", { tag: "hl8", total: 999, max: 8, every: [0.7, 1.3], burst: [1, 2], runners: 0.7 }], ["wait", 3], ["shout", "duy", "Lên nửa rồi!! Ráng!!", 1.6], ["wait", 7], ["shout", "trung", "Chút xíu nữa thôi!!", 1.6]]],
+      ["survive", 30, "Cửa thép đang mở", { full: true }],
+      ["raidStop", "hl8"],
+      ["cine"], ["cam", "D", 0.6], ["zoom", "D", 1.5, 2.5], ["wait", 1.4],
       ["say", "trung", "Cửa mở rồi!! Chạy!!"],
+      ["zoom", null], ["cam", null], ["cine", false],
       ["raid", "S", { tag: "hl8b", total: 80, max: 24, every: [0.25, 0.55], burst: [2, 4], runners: 0.45, spread: 10 }],
       ["say", "duy", "Nhiều quá!! Tụi nó tràn hết vô rồi!!"],
       ["say", "tando", "Đi đi! Để tao chặn!"],
@@ -245,25 +262,47 @@ export default {
       ["say", "tando", "Lần này tao không đẩy ai ra ngoài nữa. ĐI!!"],
       ["safe", true],
       (s) => { for (const e of s.game.enemies) if (!e.dead && e.story && e.x > 19 * 16) { e.x = 19 * 16 - 10 - Math.random() * 40; e.kx = -60; } },
+      // 9.3: cả nhóm bỏ chạy về cửa thép, chỉ còn Đô ở lại chặn khe hở duy nhất
       ["npcWalk", "tando", [20, 4], 150],
+      (s) => { const d = s.findNpc("tando"); if (d && Math.hypot(d.x - 328, d.y - 77) > 10) { d.x = 328; d.y = 77; d.goal = null; } },   // bị ai đứng cản đường: đưa thẳng vào khe
       ["wallHold", "tando", 20, "left"],
-      ["npcWalk", "duy", "D", 120, false], ["npcWalk", "trung", "D", 120, false],
+      ["shove", "tando", "left", 1.6], ["impact", 0.14], ["shake", 0.35, 4],
+      ["say", "", "Tấn Đô lao vào khe hở duy nhất giữa đống bàn ghế chất làm rào, dang hai tay chặn kín lối đi."],
+      ["fleeAll", "D"],
+      ["shout", "trung", "CHẠY!! RA CỬA THÉP!!", 1.6],
       ["cine"],
-      ["walkTo", 36, 4, 5],
+      ["walkTo", 36, 3, 5],
       ["face", "left"],
-      ["cam", [22, 4], 0.9],
-      ["zoom", [20, 4], 1.35, 2],
-      ["shove", "tando", "left", 1.2], ["impact"], ["wait", 0.9],
-      ["shout", "tando", "LẠI ĐÂY!! LẠI ĐÂY HẾT ĐI!!"],
-      ["shove", "tando", "left", 1.2], ["wait", 0.8],
+      ["shout", "thanhxuan", "Đô ơi!!", 1.4], ["shout", "tingo", "ĐÔ!!", 1.4],
+      ["cam", [24, 4], 0.9],
+      ["zoom", [21, 4], 1.3, 2],
+      ["wait", 0.6],
+      ["say", "me", "ĐÔ!! CHẠY ĐI!! ĐI VỚI TỤI TAO!!"],
+      ["wallLook", 3.2],
+      ["wait", 0.5],
+      ["say", "", "Đô ngoảnh lại. Lưng vẫn tì chặt vào đám xác sống đang chồm tới. Cậu cười, cái kiểu cười ngố ngố như mọi lần bị cô gọi lên bảng."],
+      ["say", "tando", "Ra được ngoài rồi... nhớ kể với người ta là lớp mình có thằng Đô nha."],
+      ["shove", "tando", "left", 1.3], ["impact"], ["wait", 0.5],
+      ["zoom", [20, 4], 1.55, 2],
+      ["shout", "tando", "LẠI ĐÂY!! LẠI ĐÂY HẾT ĐI!!", 2],
+      ["shove", "tando", "left", 1.3], ["wait", 0.7],
       ["bleed", "tando", 1.4], ["sfx", "tear"], ["shout", "tando", "Á!!"],
-      ["shove", "tando", "left", 1.35], ["impact"], ["wait", 0.7],
-      ["convulse", "tando", 0.4], ["bleed", "tando", 1], ["shove", "tando", "left", 1.4], ["wait", 0.7],
-      ["shout", "tando", "...{v1}... tao xin lỗi...", 2.4],
+      ["convulse", "tando", 0.3], ["wait", 0.4],
+      ["slow", 1.4, 0.3], ["flash", "#ffffff", 0.35],
+      ["shove", "tando", "left", 2.4], ["impact", 0.2], ["shake", 0.6, 6],
+      ["shout", "tando", "33 ĐỨA TỤI TAO!! KHÔNG ĐỨA NÀO LÀ CỦA TỤI BÂY HẾT!!", 2.6],
+      ["say", "", "Cả hàng xác sống đầu tiên bật ngửa ra sau, đổ rạp lên những con phía sau. Hành lang rung lên."],
+      ["wait", 0.6],
+      ["bleed", "tando", 1], ["shove", "tando", "left", 1.4], ["wait", 0.7],
       ["shove", "tando", "left", 1.5], ["impact"], ["wait", 0.9],
+      // 9.3: rào sụp, Đô vẫn vật lộn với cả bầy thêm một lúc rồi mới gục
       ["wallHold", null],
-      ["slow", 1.6, 0.3],
       ["sicAll", "hl8b", "tando"], ["sicAll", "hl8", "tando"],
+      ["say", "", "Đô bị hất bật khỏi khe hở. Bầy xác sống tràn qua như nước vỡ bờ. Đô không chạy. Cậu nắm chặt hai nắm đấm."],
+      ["lastStand", "tando", 6],
+      ["shout", "tando", "...{v1}... tao xin lỗi...", 2.4],
+      ["wait", 1.2],
+      ["slow", 1.6, 0.3],
       ["wait", 0.4],
       ["die", "tando", "bite"], ["feed", "tando", 4],
       ["dread", 3],
@@ -321,18 +360,20 @@ export default {
       ["if", "!doc_dau", [["flag", "doc_dau"], ["call", "doc_dau"]]],
     ],
     doc_dau: [
-      ["car", "van", "van", [5, 9], 0, { scale: 2, lights: true }],
-      ["car", "w1", "sedan", [52, 11], 30, { solid: true }], ["car", "w2", "sedan", [88, 6], -20, { solid: true, color: "#5a2420" }], ["car", "w3", "pickup", [120, 13], 10, { solid: true }],
-      ["car", "w4", "sedan", [168, 5], 0, { solid: true, color: "#2a3a2a" }], ["car", "w5", "jeep", [198, 10], 160, { solid: true }], ["car", "w6", "sedan", [236, 7], 90, { solid: true, color: "#4a4a50" }],
-      (s) => { for (const k of ["w1", "w3", "w5"]) { const v = s.findCar(k); if (v) { v.burnt = true; v.hp = 0; v.dead = true; } } },
+      ["car", "van", "van", [5, Math.round(DOC_MID)], 0, { scale: 2, lights: true, hp: 170 }],
+      // xe cháy / bỏ lại nằm rải rác, nép sát mép đường (chừa đường rộng ở giữa)
+      ["car", "w1", "sedan", [52, 18], 30, { solid: true }], ["car", "w2", "sedan", [88, 6], -20, { solid: true, color: "#5a2420" }], ["car", "w3", "pickup", [120, 19], 10, { solid: true }],
+      ["car", "w4", "sedan", [168, 5], 0, { solid: true, color: "#2a3a2a" }], ["car", "w5", "jeep", [198, 17], 160, { solid: true }], ["car", "w6", "sedan", [236, 7], 90, { solid: true, color: "#4a4a50" }],
+      ["car", "w7", "sedan", [272, 19], -15, { solid: true, color: "#3a3a46" }], ["car", "w8", "pickup", [310, 6], 20, { solid: true }], ["car", "w9", "jeep", [348, 18], 170, { solid: true }], ["car", "w10", "sedan", [380, 5], 5, { solid: true, color: "#5a3a20" }],
+      (s) => { for (const k of ["w1", "w3", "w5", "w8", "w10"]) { const v = s.findCar(k); if (v) { v.burnt = true; v.hp = 0; v.dead = true; } } },
       (s) => {   // bầy xác sống rải dọc đường
-        for (let c = 18; c < 250; c += 7) for (let i = 0; i < 2 + ((c * 7) % 4); i++) {
+        for (let c = 18; c < DOC_W - 12; c += 7) for (let i = 0; i < 2 + ((c * 7) % 4); i++) {
           const x = c * 16 + Math.random() * 90, y = RAIL.y0 - 10 + Math.random() * (RAIL.y1 - RAIL.y0 + 20);
           if (s.world.walkable(x, y, 5)) s.spawnZombie(Math.random() < 0.2 ? "zRunner" : "zWalker", x, y, { aggro: false, tag: "rail", hp: 0.8 });
         }
       },
       ["carDrive", "van"],
-      ["carSet", "van", { rail: { v: 150, lat: 120, y0: RAIL.y0, y1: RAIL.y1, dir: 1 }, armor: 0.75, decay: 1.1 }],
+      ["carSet", "van", { rail: { v: 165, lat: 150, y0: RAIL.y0, y1: RAIL.y1, dir: 1 }, armor: 0.42, decay: 0.8 }],
       ["railHorde", "van", { ahead: 330, every: [0.5, 1], burst: [2, 4], y0: RAIL.y0 - 16, y1: RAIL.y1 + 16, max: 30, runners: 0.2 }],
       ["noDie"],
       ["fade", "in", 1],
@@ -340,9 +381,12 @@ export default {
       ["say", "me", "Thịnh. Trí. Đức Anh. Giang... Tụi bây chờ tao chút."],
       ["objective", "Cày nát bầy xác sống!"],
       ["hint", "W / S (↑ ↓): bẻ lái lên – xuống · E: bóp còi", "Cần gạt lên / xuống: bẻ lái · chạm E: bóp còi"],
-      ["carWait", "van", { dead: true, x: 232 * 16 }],
+      ["carWait", "van", { dead: true, x: (DOC_W - 26) * 16 }],
+      // 9.3: cú tông cuối: quay chậm, chớp trắng, mảnh vỡ + lửa tung tóe
+      ["crashFx", "van"],
       ["carHurt", "van", 999],
-      ["shake", 0.6, 6],
+      ["shake", 0.8, 8], ["impact", 0.25],
+      ["slow", 1.6, 0.22],
       (s) => { const v = s.findCar("van"); for (const e of s.liveTagged("rail")) { if (Math.abs(e.x - v.x) > 520) { e.dead = true; e.hp = 0; } else s.aggro(e, true); } },
       ["wait", 1.8],
       ["railHorde", "van", { around: true, every: [0.35, 0.7], burst: [2, 4], y0: RAIL.y0 - 16, y1: RAIL.y1 + 16, max: 26, ramp: 0.7, runners: 0.35 }],
@@ -352,16 +396,14 @@ export default {
       ["roof", "van"],
       ["flash", "#000000", 0.3], ["sfx", "bang"],
       ["say", "", "Duy đạp tung cửa xe, đu người trèo lên nóc. Lên đạn khẩu AK."],
-      ["objective", "Bắn! Đừng để tụi nó leo lên!"],
+      ["objective", "Bắn tới viên đạn cuối cùng!"],
       ["bg", [["wait", 12], ["dread", 1.5], ["wait", 10], ["dread", 3], ["wait", 10], ["dread", 5]]],
-      ["survive", 38, "Bám trụ trên nóc xe"],
+      ["lastFight", { crowd: 12, hold: 3 }],   // 9.3: không đếm giờ: hết đạn hoặc bị vây kín thì gục
       ["call", "duy_chet"],
     ],
     duy_chet: [
       ["dread", 6],
-      (s) => { const w = s.player.weapon; if (w) w.ammo = 0; },
-      ["sfx", "gunEmpty"], ["wait", 0.3], ["sfx", "gunEmpty"],
-      ["say", "me", "...Hết đạn rồi."],
+      ["if", "het_dan", [["sfx", "gunEmpty"], ["wait", 0.3], ["sfx", "gunEmpty"], ["say", "me", "...Hết đạn rồi."]], [["sfx", "bang"], ["shake", 0.4, 4], ["say", "", "Một bàn tay túm được cổ chân Duy. Rồi hai. Rồi năm."]]],
       ["say", "", "Những bàn tay đen sì bám lên mép nóc xe. Hết bàn tay này tới bàn tay khác."],
       ["say", "me", "Ha... Thịnh ơi. Tao giữ được có bao nhiêu đây thôi."],
       ["cine"],
@@ -381,6 +423,9 @@ export default {
       ["wait", 2.4],
       ["say", "", "Còi xe van kêu một hồi dài. Rồi tắt."],
       ["fade", "out", 2.2],
+      // 9.3: thẻ tưởng niệm giữa màn hình đen
+      (s) => { const n = s.findCar("van")?.kills ?? 0; return s.exec([["title", "PHƯƠNG DUY", n > 0 ? `Đã lao xe lên dốc, cày nát ${n} xác sống. Tới viên đạn cuối cùng.` : "Đã lao xe lên dốc, cày nát cả bầy xác sống. Tới viên đạn cuối cùng.", 4.2]]); },
+      ["wait", 0.6],
       ["zoom", null], ["cine", false], ["dread", 0], ["noDie", false],
       ["railHorde", null], ["clearZombies"],
       ["dead", "duy"],

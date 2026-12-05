@@ -103,7 +103,7 @@ export default {
     }),
     hanhlang: room("hanhlang", {
       onEnter: "hl_vao",
-      lights: [[8, 4, { mode: "flicker" }], [20, 4, { mode: "flicker" }], [32, 4, { mode: "flicker", color: "#ffd0a0" }], [44, 4, { mode: "on" }]],
+      lights: [[8, 4, { mode: "flicker" }], [20, 4, { mode: "flicker" }], [32, 4, { mode: "flicker", color: "#ffd0a0" }], [44, 4, { mode: "on" }], [6, 9, { mode: "flicker", color: "#ffd890" }], [24, 9, { mode: "off" }], [40, 9, { mode: "flicker", color: "#c8e0ff" }]],
       objects: {
         B: { type: "door", label: "Phòng B.204", locked: true, lockText: "Không quay lại được nữa." },
         C: { type: "door", label: "Nhà vệ sinh nam", locked: true, lockText: "Có người giữ chặt cửa từ bên trong." },

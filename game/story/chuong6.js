@@ -47,7 +47,7 @@ export default {
         7: { type: "look", label: "Tờ giấy gấp", event: "togiay", unless: "g:mem4", draw: "paper" },
       },
     }),
-    mem_hl: dayRoom("hanhlang", { name: "Ký ức", lights: [[8, 4, { mode: "on", color: "#ffd8a0", a: 0.5 }], [20, 4, { mode: "on", color: "#ffd8a0", a: 0.5 }]], objects: { B: { type: "door", locked: true }, C: { type: "door", locked: true }, D: { type: "door", locked: true }, K: { type: "door", locked: true }, E: { type: "spawn" }, U: { type: "spawn" } } }),
+    mem_hl: dayRoom("hanhlang", { name: "Ký ức", lights: [[8, 4, { mode: "on", color: "#ffd8a0", a: 0.5 }], [20, 4, { mode: "on", color: "#ffd8a0", a: 0.5 }], [8, 9, { mode: "on", color: "#ffd8a0", a: 0.5 }], [32, 9, { mode: "on", color: "#ffd8a0", a: 0.5 }]], objects: { B: { type: "door", locked: true }, C: { type: "door", locked: true }, D: { type: "door", locked: true }, K: { type: "door", locked: true }, E: { type: "spawn" }, U: { type: "spawn" } } }),
   },
 
   events: {

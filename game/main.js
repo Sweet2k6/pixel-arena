@@ -617,24 +617,32 @@ function goFullscreenLandscape() {
 }
 
 /**
- * 9.2 — KÍCH THƯỚC KHUNG HÌNH
- *  · Cốt truyện: PHỦ KÍN cửa sổ. Máy tính: phóng theo bội số nguyên (pixel sắc nét), khung hình rộng theo tỉ lệ màn hình
- *    (vd cửa sổ 1920x950 -> 640x316 điểm ảnh, nhìn rộng hơn bản cũ 480x270 ~55%). Điện thoại: cao 270, rộng theo màn hình.
- *  · Menu / chế độ khác: giữ 480x270 như cũ.
+ * 9.3 — KÍCH THƯỚC KHUNG HÌNH
+ *  · Cốt truyện: PHỦ KÍN cửa sổ, phóng theo bội số nguyên (pixel sắc nét). 9.3: camera ZOOM GẦN hơn — khung cao ~232 điểm ảnh
+ *    (bản 9.2 là ~320) nên nhân vật, đồ đạc to rõ hơn ~1.4-1.5 lần; phòng đã được nới rộng theo chiều dọc cho vừa khung.
+ *  · Màn hình chính / chọn chương / giải trí: PHỦ KÍN cửa sổ — cao 270, rộng theo tỉ lệ màn hình (cảnh nền tự vẽ rộng ra).
+ *  · Chế độ khác: 480x270, phóng to hết cỡ cửa sổ (không còn viền thừa).
  * >>> CHỈNH: VIEW.targetH (càng lớn càng thấy rộng, nhân vật càng nhỏ)
  */
-const VIEW = { targetH: 320, maxH: 368, minH: 230, maxW: 820, minW: 400, touchH: 270 };
+const VIEW = { targetH: 232, maxH: 290, minH: 180, maxW: 720, minW: 320, touchH: 240 };
 /** `game` khai báo ở cuối file — lần gọi fitCanvas đầu tiên chạy trước đó (TDZ), nên đọc qua try */
 function liveGame() { try { return game; } catch { return null; } }
 function viewSize(vw, vh) {
-  if (!liveGame()?.story) {
-    const s = TOUCH ? Math.max(0.5, Math.min(vw / 480, vh / 270)) : Math.max(1, Math.floor(Math.min((vw - 16) / 480, (vh - 44) / 270)));
-    return [480, 270, s, false];
+  const g = liveGame();
+  if (!g?.story) {
+    // màn hình chính: cao 270, rộng theo cửa sổ -> phủ kín, không còn khung nhỏ giữa màn hình
+    if (!g || g.state === GAME_STATE.MENU) {
+      const s = vh / 270, w = Math.round(vw / s);
+      if (w >= 480) return [Math.min(960, w), 270, s, true];
+      return [480, 270, vw / 480, true];   // cửa sổ dọc / hẹp: vừa chiều ngang
+    }
+    const s = Math.min(vw / 480, vh / 270);
+    return [480, 270, TOUCH ? Math.max(0.5, s) : Math.max(1, s), false];
   }
   if (TOUCH) { const s = vh / VIEW.touchH; return [Math.max(VIEW.minW, Math.min(VIEW.maxW, Math.round(vw / s))), VIEW.touchH, s, true]; }
-  // chọn bội số nguyên cho chiều cao khung gần VIEW.targetH nhất (cao hơn = nhìn rộng hơn)
+  // chọn bội số nguyên cho chiều cao khung gần VIEW.targetH nhất (thấp hơn = zoom gần hơn)
   let s = 2, best = 1e9;
-  for (let k = 2; k <= 8; k++) { const hh = vh / k; if (hh > VIEW.maxH + 12) continue; const d = Math.abs(hh - VIEW.targetH); if (d < best) { best = d; s = k; } }
+  for (let k = 2; k <= 10; k++) { const hh = vh / k; if (hh > VIEW.maxH + 12 || hh < VIEW.minH - 12) continue; const d = Math.abs(hh - VIEW.targetH); if (d < best) { best = d; s = k; } }
   return [Math.max(VIEW.minW, Math.min(VIEW.maxW, Math.floor(vw / s))), Math.max(VIEW.minH, Math.min(VIEW.maxH, Math.floor(vh / s))), s, true];
 }
 function fitCanvas() {
@@ -1074,6 +1082,9 @@ class Player {
       this.fireQueued = Math.max(0, (this.fireQueued ?? 0) - dt);
       firing = this.fireQueued > 0 && this.fireTimer <= 0;
       if (firing) this.fireQueued = 0;
+      // 9.3: súng tự động (AK, M4, MP5...): giữ chuột / giữ nút BẮN là xả liên tục
+      const held = TOUCH ? !!input.fireHeld : input.mouse.left;
+      if (this.weapon.auto && held && !locked && !busyMove(this) && this.fireTimer <= 0) firing = true;
     }
     if (this.weapon.spinUp) this.spin = clamp(this.spin + (firing ? dt / this.weapon.spinUp : -dt * 1.5), 0, 1);
     else this.spin = 0;
@@ -1510,7 +1521,8 @@ class Player {
     const behind = Math.sin(this.aim) < WEAPON_CFG.behindAbove;
     if (behind) this.drawWeapon(c, game);
 
-    const hidden = this.blinking || (this.aura && this.rageTime > 0 && fxRage.actorAlpha(this.aura.t % fxRage.meta.duration) === 0);
+    // 9.3: cốt truyện bị cắn liên tục (hồi bất tử rất ngắn) thì không nhấp nháy tàng hình mất người
+    const hidden = (this.blinking && !(game.story && this.hurtTimer < 0.2)) || (this.aura && this.rageTime > 0 && fxRage.actorAlpha(this.aura.t % fxRage.meta.duration) === 0);
     drawShadow(c, this.x, this.y, 18, 0.34);   // bóng dưới chân
     if (!hidden) {
       if (this.rollInv > 0) c.globalAlpha = 0.75;
@@ -3047,8 +3059,8 @@ class Game {
     // --- Camera bám theo, nhìn hơi lệch theo hướng chuột ---
     const m = aimPoint(p), cf = this.story?.camFocus;
     if (cf) this.camera.follow(cf.x, cf.y, dt * cf.k);   // cốt truyện: máy quay lia tới một chỗ (lệnh cam)
-    else if (p.inCar) { const v = p.inCar; if (v.rail) this.camera.follow(v.x + (v.rail.dir ?? 1) * Math.min(this.camera.w * 0.28, 40 + Math.abs(v.vx) * 0.7), (v.rail.y0 + v.rail.y1) / 2 - 10 + (v.y - (v.rail.y0 + v.rail.y1) / 2) * 0.35, dt); else this.camera.follow(v.x + clamp(v.vx * 0.38, -110, 110), v.y - 8 + clamp(v.vy * 0.3, -60, 60), dt); }   // 9.2: lái xe: nhìn xa về phía trước
-    else this.camera.follow(p.x, p.cy, dt, clamp((m.x - p.x) * 0.18, -40, 40), clamp((m.y - p.cy) * 0.18, -26, 26));
+    else if (p.inCar) { const v = p.inCar; if (v.rail) this.camera.follow(v.x + (v.rail.dir ?? 1) * Math.min(this.camera.w * 0.28, 40 + Math.abs(v.vx) * 0.7), (v.rail.y0 + v.rail.y1) / 2 - 10 + (v.y - (v.rail.y0 + v.rail.y1) / 2) * 0.6, dt); else this.camera.follow(v.x + clamp(v.vx * 0.38, -110, 110), v.y - 8 + clamp(v.vy * 0.3, -60, 60), dt); }   // 9.2: lái xe: nhìn xa về phía trước
+    else this.camera.follow(p.x, p.cy + (this.world?.yard ? (this.story?.props?.some((q) => q.alarm) ? 4 : 44) : 0), dt, clamp((m.x - p.x) * 0.18, -40, 40), clamp((m.y - p.cy) * 0.18, -26, 26));   // 9.3: hành lang ngoài: máy quay hạ thấp để thấy sân bên dưới
 
     if (p.hp <= 0) {
       if (p.mods.phoenix > 0 && !this.reviveUsed) this.revive();
@@ -3880,7 +3892,7 @@ function drawCat(c, footX, headTopY, flip, t) {
 }
 
 /** Sắp xếp người/quái theo vị trí chân (hàm dựng sẵn, không tạo closure mới mỗi frame) */
-const byFeetY = (a, b) => a.y - b.y;
+const byFeetY = (a, b) => (a.shield === true ? a.y + 40 : a.y) - (b.shield === true ? b.y + 40 : b.y);   // 9.3: người đang chặn đường vẽ đè lên đám zombie dồn ứ
 
 // =====================================================================================
 //  BỘ ĐẾM FPS (góc trên phải) — đếm số khung hình thật mỗi 0.5 giây
@@ -4614,7 +4626,8 @@ class MenuUI {
   /** Vẽ cảnh nền menu lên canvas (thay cho căn phòng sảnh chờ cũ) */
   drawMenuScene(c) {
     const fun = this.screen === "fun" && !this.panel;
-    this.scene.draw(c, this.screen, fun && this.preview ? { ...this.preview, x: 252, y: 206, scale: 3 } : null);
+    this.scene.setWidth(c.canvas.width);
+    this.scene.draw(c, this.screen, fun && this.preview ? { ...this.preview, x: 252 + (c.canvas.width - 480) / 2, y: 206, scale: 3 } : null);
   }
   /** Nhân vật đứng giữa màn Giải Trí */
   setPreview(i) {
@@ -4951,12 +4964,14 @@ async function main() {
   else game.goMenu("title");
   if (STRESS && game.state === GAME_STATE.PLAYING) { game.spawnHorde(STRESS); game.debug = true; }
 
-  let last = performance.now();
+  let last = performance.now(), viewKey = "";
   function frame(now) {
     const real = (now - last) / 1000;
     const dt = Math.max(0, Math.min(real, 1 / 30));   // deltaTime (giới hạn để tab bị treo không làm nhân vật "dịch chuyển"; không bao giờ âm)
     last = now;
     tickFps(real);
+    const vk = game.state + (game.story ? "|s" : "");
+    if (vk !== viewKey) { viewKey = vk; fitCanvas(); }   // 9.3: đổi màn (menu <-> chơi) thì đổi luôn kích thước khung
     const st = game.story;   // cốt truyện: quay chậm (lệnh slow / có người gục giữa trận), tính theo thời gian thật
     if (st?.slowT > 0) { st.slowT -= dt; game.update(dt * (st.slowK ?? 0.35)); } else game.update(dt);
     game.draw();

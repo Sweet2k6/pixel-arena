@@ -4,21 +4,33 @@
 //    hàng rào sắt, cây chết, cột đèn chập chờn, sân ướt phản chiếu · mưa xiên · SÉT lóe trắng · sương mù · bóng zombie lê bước
 //  Ở màn GIẢI TRÍ: tối hơn, có vệt đèn rọi + nhân vật đang chọn đứng giữa (phóng to)
 // =====================================================================================
-const W = 480, H = 270, GROUND = 214;
+// 9.3: W đổi theo bề ngang cửa sổ (màn hình chính phủ kín màn hình); OX = độ lệch để tòa nhà vẫn nằm giữa
+const H = 270, GROUND = 214;
+let W = 480, OX = 0;
 const R = (g, c, x, y, w, h) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
 const rng = (s) => () => ((s = (s * 1664525 + 1013904223) | 0) >>> 0) / 4294967296;
 
 export class TitleScene {
   constructor() {
+    this.build();
+    this.bolt = 0; this.nextBolt = 3; this.boltPath = null;
+    this.t = 0;
+  }
+  /** 9.3: đổi bề ngang cảnh (gọi mỗi khung hình; chỉ vẽ lại khi bề ngang đổi) */
+  setWidth(w) {
+    w = Math.max(480, Math.round(w));
+    if (w === W) return;
+    W = w; OX = Math.round((W - 480) / 2);
+    this.build();
+  }
+  build() {
     const r = rng(7);
     this.sky = this.paintSky(r);
     this.building = this.paintBuilding(r);
     this.front = this.paintFront(r);
-    this.rain = Array.from({ length: 150 }, () => ({ x: Math.random() * W, y: Math.random() * H, v: 260 + Math.random() * 160, l: 4 + Math.random() * 6 }));
-    this.fog = Array.from({ length: 9 }, (_, i) => ({ x: Math.random() * W, y: GROUND - 18 + Math.random() * 40, r: 50 + Math.random() * 50, v: 4 + Math.random() * 6, a: 0.05 + Math.random() * 0.05, i }));
-    this.walkers = Array.from({ length: 4 }, (_, i) => ({ x: Math.random() * W, y: GROUND + 4 + i * 9, v: (3 + Math.random() * 3) * (i % 2 ? -1 : 1), s: 0.7 + i * 0.1, ph: Math.random() * 6 }));
-    this.bolt = 0; this.nextBolt = 3; this.boltPath = null;
-    this.t = 0;
+    this.rain = Array.from({ length: Math.round(150 * W / 480) }, () => ({ x: Math.random() * W, y: Math.random() * H, v: 260 + Math.random() * 160, l: 4 + Math.random() * 6 }));
+    this.fog = Array.from({ length: Math.round(9 * W / 480) }, (_, i) => ({ x: Math.random() * W, y: GROUND - 18 + Math.random() * 40, r: 50 + Math.random() * 50, v: 4 + Math.random() * 6, a: 0.05 + Math.random() * 0.05, i }));
+    this.walkers = Array.from({ length: W > 640 ? 6 : 4 }, (_, i) => ({ x: Math.random() * W, y: GROUND + 4 + (i % 4) * 9, v: (3 + Math.random() * 3) * (i % 2 ? -1 : 1), s: 0.7 + (i % 4) * 0.1, ph: Math.random() * 6 }));
   }
 
   paintSky() {
@@ -34,7 +46,7 @@ export class TitleScene {
     // dãy nhà xa phía sau (đen mờ)
     for (let x = 0; x < W; x += 30 + r() * 30) { const h = 30 + r() * 40; R(g, "#100a14", x, GROUND - 60 - h, 26 + r() * 26, h + 60); }
     // TÒA GIẢNG ĐƯỜNG CHÍNH
-    const bx = 150, bw = 300, top = 70;
+    const bx = 150 + OX, bw = 300, top = 70;
     R(g, "#06040a", bx - 2, top - 2, bw + 4, GROUND - top + 2);
     R(g, "#1e1822", bx, top, bw, GROUND - top);
     R(g, "#2a2230", bx, top, bw, 4);                                 // mái
@@ -51,7 +63,18 @@ export class TitleScene {
       R(g, "#0a080e", x - 1, y - 1, 12, 18); R(g, "#120e18", x, y, 10, 16); R(g, "#1c1824", x + 4, y, 2, 16);
       this.wins.push({ x, y, f, i, lit: r() < 0.22, seed: r() * 10, red: f === 1 && i === 10 });
     }
-    // cửa chính + bậc
+    // 9.3: màn hình rộng -> thêm dãy nhà phụ (ký túc xá) thấp hơn ở hai bên cho kín cảnh
+    const annex = (x0, x1, h) => {
+      if (x1 - x0 < 60) return;
+      const t0 = GROUND - h;
+      R(g, "#06040a", x0 - 2, t0 - 2, x1 - x0 + 4, h + 2); R(g, "#18131c", x0, t0, x1 - x0, h); R(g, "#241c28", x0, t0, x1 - x0, 3);
+      for (let f = 0; f * 30 + 14 < h - 20; f++) for (let x = x0 + 8; x + 9 < x1 - 4; x += 16 + ((r() * 6) | 0)) {
+        const lit = r() < 0.08;
+        R(g, "#0a080e", x - 1, t0 + 10 + f * 30, 10, 15); R(g, lit ? "#6a5430" : "#120e18", x, t0 + 11 + f * 30, 8, 13);
+      }
+    };
+    annex(bx + bw + 24, W - 18, 96);
+    annex(150, bx - 26, 74);
     R(g, "#0a080c", bx + bw * 0.43, GROUND - 30, bw * 0.14, 30);
     R(g, "#2a2030", bx + bw * 0.4, GROUND - 4, bw * 0.2, 4);
     // biển tên trường (không ghi tên thật)
@@ -84,7 +107,7 @@ export class TitleScene {
     this.nextBolt -= dt;
     if (this.nextBolt <= 0) {
       this.nextBolt = 5 + Math.random() * 9; this.bolt = 1;
-      const pts = [[60 + Math.random() * 360, 0]];
+      const pts = [[60 + Math.random() * (W - 120), 0]];
       while (pts[pts.length - 1][1] < 90) { const [x, y] = pts[pts.length - 1]; pts.push([x + (Math.random() - 0.5) * 24, y + 8 + Math.random() * 10]); }
       this.boltPath = pts;
       this.onThunder?.();

@@ -81,8 +81,8 @@ export class TouchControls {
     });
     // Nút bấm: chạm = nhấn phím tương ứng
     for (const b of root.querySelectorAll(".tbtn, .t-bag, .t-reload")) {
-      const press = (e) => { e.preventDefault(); e.stopPropagation(); b.classList.add("down"); this.actions.press(b.dataset.key); navigator.vibrate?.(8); };
-      const up = (e) => { e.preventDefault(); b.classList.remove("down"); };
+      const press = (e) => { e.preventDefault(); e.stopPropagation(); b.classList.add("down"); this.actions.press(b.dataset.key); if (b.dataset.key === "fire") this.input.fireHeld = true; navigator.vibrate?.(8); };
+      const up = (e) => { e.preventDefault(); b.classList.remove("down"); if (b.dataset.key === "fire") this.input.fireHeld = false; };   // 9.3: giữ nút BẮN = súng tự động xả liên tục
       b.addEventListener("touchstart", press, { passive: false });
       b.addEventListener("touchend", up, { passive: false });
       b.addEventListener("touchcancel", up, { passive: false });
